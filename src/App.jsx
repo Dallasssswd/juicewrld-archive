@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ChevronLeft, ChevronRight, Disc3, Download, Heart, Info, Library,
-  LoaderCircle, Play, Pause, Radio, Search, Shuffle, Volume2, X,
+  ChevronLeft, ChevronRight, Disc3, Heart, Library, ListMusic, ListPlus,
+  LoaderCircle, Pause, Play, Plus, Radio, Search, Shuffle, Trash2, Volume2, X,
 } from 'lucide-react'
 
 const API = 'https://juicewrldapi.com/juicewrld'
@@ -28,6 +28,23 @@ function getFilePath(song) {
       ? [song.file_names]
       : []
   return song.path || fileNames.find(name => /\.mp3$/i.test(name)) || fileNames[0]
+}
+
+function playlistSong(song) {
+  return {
+    id: song.id,
+    name: song.name,
+    path: song.path,
+    file_names: song.file_names,
+    image_url: song.image_url,
+    credited_artists: song.credited_artists,
+    era: song.era,
+    length: song.length,
+    category: song.category,
+    producers: song.producers,
+    release_date: song.release_date,
+    notes: song.notes,
+  }
 }
 
 function CoverArt({ song, className }) {
@@ -74,12 +91,29 @@ export default function App() {
   const [selected, setSelected] = useState(null)
   const [current, setCurrent] = useState(null)
   const [playing, setPlaying] = useState(false)
+  const [playQueue, setPlayQueue] = useState([])
   const [playhead, setPlayhead] = useState(0)
   const [duration, setDuration] = useState(0)
+  const [volume, setVolume] = useState(0.75)
+  const [activePlaylistId, setActivePlaylistId] = useState(null)
+  const [playlistName, setPlaylistName] = useState('')
+  const [showCreatePlaylist, setShowCreatePlaylist] = useState(false)
+  const [pendingSong, setPendingSong] = useState(null)
+  const [addMenuSongId, setAddMenuSongId] = useState(null)
   const [favorites, setFavorites] = useState(() => {
     try { return JSON.parse(localStorage.getItem('archive-favorites') || '[]') } catch { return [] }
   })
+  const [playlists, setPlaylists] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('archive-playlists') || '[]')
+      return Array.isArray(saved) ? saved : []
+    } catch {
+      return []
+    }
+  })
   const audioRef = useRef(null)
+  const activePlaylist = playlists.find(list => list.id === activePlaylistId)
+  const displaySongs = activePlaylist ? activePlaylist.songs : songs
 
   useEffect(() => {
     Promise.allSettled([api('/stats/'), api('/eras/')]).then(([statsRes, erasRes]) => {
@@ -114,6 +148,10 @@ export default function App() {
   }, [favorites])
 
   useEffect(() => {
+    localStorage.setItem('archive-playlists', JSON.stringify(playlists))
+  }, [playlists])
+
+  useEffect(() => {
     if (!current || !audioRef.current) return
     if (playing) audioRef.current.play().catch(() => {
       setPlaying(false)
@@ -122,22 +160,37 @@ export default function App() {
     else audioRef.current.pause()
   }, [playing, current])
 
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = volume
+  }, [volume, current])
+
   function getStream(song) {
     const path = getFilePath(song)
     if (!path) return null
     return `${API}/files/download/?path=${encodeURIComponent(path)}`
   }
 
-  function togglePlay(song) {
+  function togglePlay(song, queue = []) {
     const stream = getStream(song)
     if (!stream) return
     if (current?.id === song.id) {
       setPlaying(v => !v)
+      if (queue.length) setPlayQueue(queue)
     } else {
       setCurrent({ ...song, stream })
       setPlaying(true)
+      setPlayQueue(queue)
       setPlayhead(0)
       setDuration(0)
+    }
+  }
+
+  function playNextInQueue() {
+    const currentIndex = playQueue.findIndex(song => song.id === current?.id)
+    if (currentIndex >= 0 && currentIndex < playQueue.length - 1) {
+      togglePlay(playQueue[currentIndex + 1], playQueue)
+    } else {
+      randomRadio()
     }
   }
 
@@ -161,6 +214,36 @@ export default function App() {
     setFavorites(ids => ids.includes(song.id) ? ids.filter(id => id !== song.id) : [...ids, song.id])
   }
 
+  function createPlaylist(event) {
+    event.preventDefault()
+    const name = playlistName.trim()
+    if (!name) return
+    const playlist = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      name,
+      songs: pendingSong ? [playlistSong(pendingSong)] : [],
+    }
+    setPlaylists(lists => [...lists, playlist])
+    setActivePlaylistId(playlist.id)
+    setPlaylistName('')
+    setShowCreatePlaylist(false)
+    setPendingSong(null)
+  }
+
+  function addToPlaylist(playlistId, song) {
+    const savedSong = playlistSong(song)
+    setPlaylists(lists => lists.map(list => list.id !== playlistId
+      ? list
+      : { ...list, songs: list.songs.some(item => item.id === song.id) ? list.songs : [...list.songs, savedSong] }))
+    setAddMenuSongId(null)
+  }
+
+  function removeFromPlaylist(songId) {
+    setPlaylists(lists => lists.map(list => list.id !== activePlaylistId
+      ? list
+      : { ...list, songs: list.songs.filter(song => song.id !== songId) }))
+  }
+
   const pages = Math.ceil(count / 24)
 
   return (
@@ -168,10 +251,28 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand"><Disc3 /> <span>JUICE WRLD</span></div>
         <nav>
-          <button className="nav-active"><Library size={18}/> Discover</button>
+          <button className={!activePlaylist ? 'nav-active' : ''} onClick={() => setActivePlaylistId(null)}><Library size={18}/> Discover</button>
           <button onClick={randomRadio}><Radio size={18}/> Radio</button>
           <button onClick={() => setCategory('')}><Heart size={18}/> Favorites <b>{favorites.length}</b></button>
         </nav>
+        <div className="playlist-library">
+          <div className="playlist-library-heading">
+            <span>YOUR PLAYLISTS</span>
+            <button aria-label="Create playlist" onClick={() => setShowCreatePlaylist(true)}><Plus size={17}/></button>
+          </div>
+          {playlists.map(list => (
+            <button
+              className={activePlaylistId === list.id ? 'playlist-link active' : 'playlist-link'}
+              key={list.id}
+              onClick={() => setActivePlaylistId(list.id)}
+            >
+              <ListMusic size={16}/>
+              <span>{list.name}</span>
+              <small>{list.songs.length}</small>
+            </button>
+          ))}
+          {!playlists.length && <p className="playlist-empty">Your saved mixes will show up here.</p>}
+        </div>
         <div className="stats-card">
           <span>CATALOG</span>
           <strong>{stats?.total_songs || stats?.count || '—'}</strong>
@@ -183,12 +284,12 @@ export default function App() {
         <header>
           <div>
             <p className="eyebrow">THE ARCHIVE</p>
-            <h1>Discover music</h1>
+            <h1>{activePlaylist?.name || 'Discover music'}</h1>
           </div>
           <button className="radio-button" onClick={randomRadio}><Shuffle size={16}/> Surprise me</button>
         </header>
 
-        <section className="search-panel">
+        {!activePlaylist && <section className="search-panel">
           <label className="search-box">
             <Search size={19}/>
             <input
@@ -210,17 +311,22 @@ export default function App() {
             <button className={searchall ? 'toggle active' : 'toggle'} onClick={() => { setSearchall(v => !v); setLyrics(false) }}>All fields</button>
             <button className={lyrics ? 'toggle active' : 'toggle'} onClick={() => { setLyrics(v => !v); setSearchall(false) }}>Lyrics</button>
           </div>
-        </section>
+        </section>}
 
         {error && <div className="error">{error}</div>}
 
-        {loading ? (
+        {loading && !activePlaylist ? (
           <div className="loading"><LoaderCircle className="spin"/> Loading archive</div>
         ) : (
           <>
-            <div className="results-heading"><span>{count.toLocaleString()} results</span></div>
+            <div className="results-heading">
+              <span>{activePlaylist ? `${displaySongs.length} tracks` : `${count.toLocaleString()} results`}</span>
+              {activePlaylist && <button className="playlist-play" disabled={!displaySongs.length} onClick={() => togglePlay(displaySongs[0], displaySongs)}>
+                <Play size={16} fill="currentColor"/> Play playlist
+              </button>}
+            </div>
             <section className="grid">
-              {songs.map((song, index) => {
+              {displaySongs.map(song => {
                 const stream = getStream(song)
                 const active = current?.id === song.id
                 return (
@@ -230,24 +336,43 @@ export default function App() {
                       {stream && <button
                         className="play"
                         aria-label={active && playing ? 'Pause' : 'Play'}
-                        onClick={event => { event.stopPropagation(); togglePlay(song) }}
+                        onClick={event => { event.stopPropagation(); togglePlay(song, activePlaylist ? displaySongs : []) }}
                       >{active && playing ? <Pause fill="currentColor"/> : <Play fill="currentColor"/>}</button>}
                     </div>
                     <div className="song-meta">
                       <h3>{song.name}</h3>
                       <p>{song.credited_artists || song.era?.name || 'Unknown artist'}</p>
                     </div>
-                    <button
-                      className={favorites.includes(song.id) ? 'heart liked' : 'heart'}
-                      aria-label="Favorite"
-                      onClick={event => { event.stopPropagation(); toggleFavorite(song) }}
-                    ><Heart fill={favorites.includes(song.id) ? 'currentColor' : 'none'} size={17}/></button>
+                    <div className="song-actions">
+                      {!activePlaylist && <button
+                        className="add-track"
+                        aria-label="Add to playlist"
+                        onClick={event => { event.stopPropagation(); setAddMenuSongId(addMenuSongId === song.id ? null : song.id) }}
+                      ><ListPlus size={17}/></button>}
+                      {activePlaylist && <button
+                        className="add-track"
+                        aria-label="Remove from playlist"
+                        onClick={event => { event.stopPropagation(); removeFromPlaylist(song.id) }}
+                      ><Trash2 size={16}/></button>}
+                      <button
+                        className={favorites.includes(song.id) ? 'heart liked' : 'heart'}
+                        aria-label="Favorite"
+                        onClick={event => { event.stopPropagation(); toggleFavorite(song) }}
+                      ><Heart fill={favorites.includes(song.id) ? 'currentColor' : 'none'} size={17}/></button>
+                    </div>
+                    {addMenuSongId === song.id && <div className="add-menu" onClick={event => event.stopPropagation()}>
+                      <strong>Add to playlist</strong>
+                      {playlists.map(list => <button key={list.id} onClick={() => addToPlaylist(list.id, song)}>{list.name}</button>)}
+                      <button className="create-from-menu" onClick={() => { setPendingSong(song); setShowCreatePlaylist(true); setAddMenuSongId(null) }}>
+                        <Plus size={14}/> New playlist
+                      </button>
+                    </div>}
                   </article>
                 )
               })}
             </section>
-            {!songs.length && <div className="empty"><Disc3/><h2>No songs found</h2><p>Try a different search or filter.</p></div>}
-            {pages > 1 && <div className="pagination">
+            {!displaySongs.length && <div className="empty"><Disc3/><h2>{activePlaylist ? 'This playlist is empty' : 'No songs found'}</h2><p>{activePlaylist ? 'Add songs from Discover to build your mix.' : 'Try a different search or filter.'}</p></div>}
+            {!activePlaylist && pages > 1 && <div className="pagination">
               <button disabled={page === 1} onClick={() => setPage(v => v - 1)}><ChevronLeft size={18}/></button>
               <span>Page {page} of {pages}</span>
               <button disabled={page >= pages} onClick={() => setPage(v => v + 1)}><ChevronRight size={18}/></button>
@@ -274,6 +399,24 @@ export default function App() {
             {getStream(selected) && <button className="modal-play" onClick={() => togglePlay(selected)}><Play fill="currentColor"/> Play track</button>}
           </div>
         </article>
+      </div>}
+
+      {showCreatePlaylist && <div className="modal-backdrop" onClick={() => { setShowCreatePlaylist(false); setPendingSong(null) }}>
+        <form className="create-playlist-modal" onClick={event => event.stopPropagation()} onSubmit={createPlaylist}>
+          <button className="modal-close" type="button" aria-label="Close" onClick={() => { setShowCreatePlaylist(false); setPendingSong(null) }}><X/></button>
+          <p className="eyebrow">YOUR SOUNDTRACK</p>
+          <h2>Create a playlist</h2>
+          <label htmlFor="playlist-name">Playlist name</label>
+          <input
+            id="playlist-name"
+            autoFocus
+            maxLength={60}
+            value={playlistName}
+            onChange={event => setPlaylistName(event.target.value)}
+            placeholder="Late night drives..."
+          />
+          <button className="playlist-create-submit" type="submit" disabled={!playlistName.trim()}>Create playlist</button>
+        </form>
       </div>}
 
       {current && <footer className={`player${playing ? ' is-playing' : ''}`}>
@@ -313,13 +456,25 @@ export default function App() {
           src={current.stream}
           onLoadedMetadata={event => setDuration(event.currentTarget.duration)}
           onTimeUpdate={event => setPlayhead(event.currentTarget.currentTime)}
-          onEnded={() => randomRadio()}
+          onEnded={playNextInQueue}
           onError={() => {
             setPlaying(false)
             setError(`Could not load audio for ${current.name}. The file may be unavailable.`)
           }}
         />
-        <div className="volume"><Volume2/><span>JUICE WRLD RADIO</span></div>
+        <label className="volume">
+          <Volume2 size={18}/>
+          <input
+            aria-label="Volume"
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            value={volume}
+            style={{ '--volume-level': `${volume * 100}%` }}
+            onChange={event => setVolume(Number(event.target.value))}
+          />
+        </label>
       </footer>}
     </div>
   )
