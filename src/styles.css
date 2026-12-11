@@ -756,6 +756,42 @@ h1 {
   line-height: 1.5;
 }
 
+.lyrics-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 20px 0;
+}
+
+.lyrics-links > span {
+  width: 100%;
+  color: #92929a;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.lyrics-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid #38383e;
+  border-radius: 7px;
+  color: #dedee2;
+  font-size: 12px;
+  text-decoration: none;
+  transition: color .15s ease, border-color .15s ease, background .15s ease;
+}
+
+.lyrics-links a:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(196, 255, 53, .06);
+}
+
 .modal-play {
   display: flex;
   align-items: center;

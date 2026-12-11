@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ChevronLeft, ChevronRight, Disc3, Heart, Library, ListMusic, ListPlus,
+  ChevronLeft, ChevronRight, Disc3, ExternalLink, Heart, Library, ListMusic, ListPlus,
   LoaderCircle, Pause, Play, Plus, Radio, Search, Shuffle, Trash2, Volume2, X,
 } from 'lucide-react'
 
@@ -429,6 +429,19 @@ export default function App() {
               <div><dt>Length</dt><dd>{selected.length || '—'}</dd></div>
             </dl>
             {selected.notes && <p className="notes">{selected.notes}</p>}
+            <div className="lyrics-links">
+              <span>Find lyrics</span>
+              <a
+                href={`https://genius.com/search?q=${encodeURIComponent(`${selected.name} ${selected.credited_artists || 'Juice WRLD'}`)}`}
+                target="_blank"
+                rel="noreferrer"
+              >Genius <ExternalLink size={13}/></a>
+              <a
+                href={`https://www.musixmatch.com/search/${encodeURIComponent(`${selected.name} ${selected.credited_artists || 'Juice WRLD'}`)}`}
+                target="_blank"
+                rel="noreferrer"
+              >Musixmatch <ExternalLink size={13}/></a>
+            </div>
             {getStream(selected) && <button className="modal-play" onClick={() => togglePlay(selected)}><Play fill="currentColor"/> Play track</button>}
           </div>
         </article>
