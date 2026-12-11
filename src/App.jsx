@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ChevronLeft, ChevronRight, Disc3, ExternalLink, Heart, Library, ListMusic, ListPlus,
-  LoaderCircle, Pause, Play, Plus, Radio, Search, Shuffle, Trash2, Volume2, X,
+  ChevronLeft, ChevronRight, Disc3, ExternalLink, Heart, Headphones,
+  Library, ListMusic, ListPlus, LoaderCircle, Pause, Play, Plus, Radio, Search,
+  Shuffle, Sparkles, Trash2, Volume2, X,
 } from 'lucide-react'
 
 const API = 'https://juicewrldapi.com/juicewrld'
@@ -97,6 +98,7 @@ export default function App() {
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [retryToken, setRetryToken] = useState(0)
   const [selected, setSelected] = useState(null)
   const [current, setCurrent] = useState(null)
   const [playing, setPlaying] = useState(false)
@@ -133,6 +135,7 @@ export default function App() {
   const audioRef = useRef(null)
   const activePlaylist = playlists.find(list => list.id === activePlaylistId)
   const displaySongs = activePlaylist ? activePlaylist.songs : showFavorites ? favoriteSongs : songs
+  const featuredSong = current || songs[0]
 
   useEffect(() => {
     Promise.allSettled([api('/stats/'), api('/eras/')]).then(([statsRes, erasRes]) => {
@@ -160,7 +163,7 @@ export default function App() {
       })
       .finally(() => setLoading(false))
     return () => controller.abort()
-  }, [page, category, era, search, searchall, lyrics])
+  }, [page, category, era, search, searchall, lyrics, retryToken])
 
   useEffect(() => {
     localStorage.setItem('archive-favorites', JSON.stringify(favorites))
@@ -352,13 +355,39 @@ export default function App() {
       </aside>
 
       <main>
-        <header>
-          <div>
-            <p className="eyebrow">THE ARCHIVE</p>
-            <h1>{activePlaylist?.name || (showFavorites ? 'Your favorites' : 'Discover music')}</h1>
-          </div>
-          <button className="radio-button" onClick={randomRadio} disabled={radioLoading}><Shuffle size={16}/> {radioLoading ? 'Tuning in...' : 'Surprise me'}</button>
+        <header className="page-header">
+          <div className="page-kicker"><span className="live-dot" /> THE JUICE WRLD ARCHIVE <span className="kicker-divider">/</span> A LIFE IN SOUND</div>
+          <button className="radio-button" onClick={randomRadio} disabled={radioLoading}><Shuffle size={16}/> {radioLoading ? 'Tuning in...' : 'Play something random'}</button>
         </header>
+
+        {!activePlaylist && !showFavorites && <section className="hero">
+          <div className="hero-copy">
+            <div className="hero-label"><Sparkles size={14}/> THE ARCHIVE, REIMAGINED</div>
+            <h1>Find the feeling<br/>behind the <em>music.</em></h1>
+            <p>Every era. Every version. One place to get lost in the sound of Juice WRLD.</p>
+            <div className="hero-actions">
+              {featuredSong
+                ? <button className="hero-play" onClick={() => togglePlay(featuredSong)}>
+                    <Play size={16} fill="currentColor"/> Play featured track
+                  </button>
+                : <button className="hero-play" onClick={randomRadio} disabled={radioLoading}>
+                    <Headphones size={17}/> {radioLoading ? 'Tuning in...' : 'Tune in to radio'}
+                  </button>}
+              <span className="hero-track-count"><strong>{stats?.total_songs || count || '999'}</strong> in the archive</span>
+            </div>
+            <div className="hero-signal"><span/> A living archive for the fans</div>
+          </div>
+          <div className={`hero-artwork${playing && current?.id === featuredSong?.id ? ' hero-artwork-playing' : ''}`}>
+            <div className="hero-art-halo"/>
+            <div className="hero-vinyl"/>
+            <div className="hero-cover">
+              {featuredSong ? <CoverArt song={featuredSong}/> : <div className="hero-placeholder"><Disc3/><span>999</span></div>}
+            </div>
+            <div className="hero-art-stamp">JUICE<br/>WRLD<span>999</span></div>
+            <div className="hero-art-caption"><span>NOW SPINNING</span><strong>{featuredSong?.name || 'LEGENDS NEVER DIE'}</strong></div>
+          </div>
+          <div className="hero-index">999 <span>FOREVER</span></div>
+        </section>}
 
         {!activePlaylist && !showFavorites && <section className="search-panel">
           <label className="search-box">
@@ -391,7 +420,12 @@ export default function App() {
         ) : (
           <>
             <div className="results-heading">
-              <span>{activePlaylist || showFavorites ? `${displaySongs.length} tracks` : `${count.toLocaleString()} results`}</span>
+            <div className="results-title">
+              <span className="eyebrow">{activePlaylist ? 'YOUR COLLECTION' : showFavorites ? 'SAVED IN YOUR HEART' : 'THE DEEP CUTS'}</span>
+              <h2>{activePlaylist?.name || (showFavorites ? 'Your favorites' : 'Explore the archive')}</h2>
+              <p>{activePlaylist ? `${displaySongs.length} tracks in this mix` : showFavorites ? `${displaySongs.length} tracks you love` : `${count.toLocaleString()} tracks across every era`}</p>
+            </div>
+            <span className="results-count">{activePlaylist || showFavorites ? `${displaySongs.length} TRACKS` : `${count.toLocaleString()} TRACKS`}</span>
               {(activePlaylist || showFavorites) && <button className="playlist-play" disabled={!displaySongs.length} onClick={() => togglePlay(displaySongs[0], displaySongs)}>
                 <Play size={16} fill="currentColor"/> {showFavorites ? 'Play favorites' : 'Play playlist'}
               </button>}
@@ -401,7 +435,7 @@ export default function App() {
                 const stream = getStream(song)
                 const active = current?.id === song.id
                 return (
-                  <article className="song-card" key={song.id} onClick={() => setSelected(song)}>
+                  <article className={`song-card${active ? ' song-card-active' : ''}`} key={song.id} onClick={() => setSelected(song)}>
                     <div className="art">
                       <CoverArt song={song} />
                       {stream && <button
@@ -442,7 +476,12 @@ export default function App() {
                 )
               })}
             </section>
-            {!displaySongs.length && <div className="empty"><Disc3/><h2>{activePlaylist ? 'This playlist is empty' : showFavorites ? 'No favorites yet' : 'No songs found'}</h2><p>{activePlaylist ? 'Add songs from Discover to build your mix.' : showFavorites ? 'Tap the heart on any song to save it here.' : 'Try a different search or filter.'}</p></div>}
+            {!displaySongs.length && <div className="empty">
+              <Disc3/>
+              <h2>{activePlaylist ? 'This playlist is empty' : showFavorites ? 'No favorites yet' : error ? 'The signal is quiet right now' : 'No songs found'}</h2>
+              <p>{activePlaylist ? 'Add songs from Discover to build your mix.' : showFavorites ? 'Tap the heart on any song to save it here.' : error ? 'The archive could not connect. Give it another try in a moment.' : 'Try a different search or filter.'}</p>
+              {!activePlaylist && !showFavorites && error && <button className="retry-button" onClick={() => setRetryToken(token => token + 1)}>Retry connection</button>}
+            </div>}
             {!activePlaylist && !showFavorites && pages > 1 && <div className="pagination">
               <button disabled={page === 1} onClick={() => setPage(v => v - 1)}><ChevronLeft size={18}/></button>
               <span>Page {page} of {pages}</span>
