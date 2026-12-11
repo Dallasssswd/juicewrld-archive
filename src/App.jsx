@@ -20,7 +20,7 @@ function getFilePath(song) {
     : typeof song.file_names === 'string'
       ? [song.file_names]
       : []
-  return fileNames.find(name => /\.mp3$/i.test(name)) || fileNames[0] || song.path
+  return song.path || fileNames.find(name => /\.mp3$/i.test(name)) || fileNames[0]
 }
 
 function CoverArt({ song, className }) {
@@ -36,7 +36,7 @@ function CoverArt({ song, className }) {
   useEffect(() => {
     setFallback(false)
     setUnavailable(false)
-  }, [song.id, song.path, song.image_url])
+  }, [song.id, song.path, song.image_url, filePath, imageUrl])
 
   if (!src || unavailable) return <Disc3 />
 
@@ -106,7 +106,10 @@ export default function App() {
 
   useEffect(() => {
     if (!current || !audioRef.current) return
-    if (playing) audioRef.current.play().catch(() => setPlaying(false))
+    if (playing) audioRef.current.play().catch(() => {
+      setPlaying(false)
+      setError('Playback was blocked. Press play again to start the track.')
+    })
     else audioRef.current.pause()
   }, [playing, current])
 
@@ -266,7 +269,15 @@ export default function App() {
           <div><strong>{current.name}</strong><span>{current.credited_artists || current.era?.name}</span></div>
         </div>
         <button className="player-play" onClick={() => setPlaying(v => !v)}>{playing ? <Pause fill="currentColor"/> : <Play fill="currentColor"/>}</button>
-        <audio ref={audioRef} src={current.stream} onEnded={() => randomRadio()} />
+        <audio
+          ref={audioRef}
+          src={current.stream}
+          onEnded={() => randomRadio()}
+          onError={() => {
+            setPlaying(false)
+            setError(`Could not load audio for ${current.name}. The file may be unavailable.`)
+          }}
+        />
         <div className="volume"><Volume2/><span>Audio</span></div>
       </footer>}
     </div>
