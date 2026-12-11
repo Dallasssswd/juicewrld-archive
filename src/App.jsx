@@ -96,12 +96,21 @@ export default function App() {
   const [duration, setDuration] = useState(0)
   const [volume, setVolume] = useState(0.75)
   const [activePlaylistId, setActivePlaylistId] = useState(null)
+  const [showFavorites, setShowFavorites] = useState(false)
   const [playlistName, setPlaylistName] = useState('')
   const [showCreatePlaylist, setShowCreatePlaylist] = useState(false)
   const [pendingSong, setPendingSong] = useState(null)
   const [addMenuSongId, setAddMenuSongId] = useState(null)
   const [favorites, setFavorites] = useState(() => {
     try { return JSON.parse(localStorage.getItem('archive-favorites') || '[]') } catch { return [] }
+  })
+  const [favoriteSongs, setFavoriteSongs] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('archive-favorite-songs') || '[]')
+      return Array.isArray(saved) ? saved : []
+    } catch {
+      return []
+    }
   })
   const [playlists, setPlaylists] = useState(() => {
     try {
@@ -113,7 +122,7 @@ export default function App() {
   })
   const audioRef = useRef(null)
   const activePlaylist = playlists.find(list => list.id === activePlaylistId)
-  const displaySongs = activePlaylist ? activePlaylist.songs : songs
+  const displaySongs = activePlaylist ? activePlaylist.songs : showFavorites ? favoriteSongs : songs
 
   useEffect(() => {
     Promise.allSettled([api('/stats/'), api('/eras/')]).then(([statsRes, erasRes]) => {
@@ -150,6 +159,24 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('archive-playlists', JSON.stringify(playlists))
   }, [playlists])
+
+  useEffect(() => {
+    localStorage.setItem('archive-favorite-songs', JSON.stringify(favoriteSongs))
+  }, [favoriteSongs])
+
+  useEffect(() => {
+    const missingIds = favorites.filter(id => !favoriteSongs.some(song => song.id === id))
+    if (!missingIds.length) return
+
+    Promise.allSettled(missingIds.map(id => api(`/songs/${id}/`))).then(results => {
+      const loaded = results.flatMap(result => result.status === 'fulfilled' ? [playlistSong(result.value)] : [])
+      const failedCount = results.filter(result => result.status === 'rejected').length
+      if (loaded.length) {
+        setFavoriteSongs(songs => [...songs, ...loaded.filter(song => !songs.some(saved => saved.id === song.id))])
+      }
+      if (failedCount) setError(`Could not load ${failedCount} saved favorite${failedCount === 1 ? '' : 's'}.`)
+    })
+  }, [favorites, favoriteSongs])
 
   useEffect(() => {
     if (!current || !audioRef.current) return
@@ -211,7 +238,13 @@ export default function App() {
   }
 
   function toggleFavorite(song) {
-    setFavorites(ids => ids.includes(song.id) ? ids.filter(id => id !== song.id) : [...ids, song.id])
+    if (favorites.includes(song.id)) {
+      setFavorites(ids => ids.filter(id => id !== song.id))
+      setFavoriteSongs(songs => songs.filter(saved => saved.id !== song.id))
+    } else {
+      setFavorites(ids => [...ids, song.id])
+      setFavoriteSongs(songs => songs.some(saved => saved.id === song.id) ? songs : [...songs, playlistSong(song)])
+    }
   }
 
   function createPlaylist(event) {
@@ -251,9 +284,9 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand"><Disc3 /> <span>JUICE WRLD</span></div>
         <nav>
-          <button className={!activePlaylist ? 'nav-active' : ''} onClick={() => setActivePlaylistId(null)}><Library size={18}/> Discover</button>
+          <button className={!activePlaylist && !showFavorites ? 'nav-active' : ''} onClick={() => { setActivePlaylistId(null); setShowFavorites(false) }}><Library size={18}/> Discover</button>
           <button onClick={randomRadio}><Radio size={18}/> Radio</button>
-          <button onClick={() => setCategory('')}><Heart size={18}/> Favorites <b>{favorites.length}</b></button>
+          <button className={showFavorites ? 'nav-active' : ''} onClick={() => { setActivePlaylistId(null); setShowFavorites(true) }}><Heart size={18}/> Favorites <b>{favorites.length}</b></button>
         </nav>
         <div className="playlist-library">
           <div className="playlist-library-heading">
@@ -264,7 +297,7 @@ export default function App() {
             <button
               className={activePlaylistId === list.id ? 'playlist-link active' : 'playlist-link'}
               key={list.id}
-              onClick={() => setActivePlaylistId(list.id)}
+              onClick={() => { setActivePlaylistId(list.id); setShowFavorites(false) }}
             >
               <ListMusic size={16}/>
               <span>{list.name}</span>
@@ -284,12 +317,12 @@ export default function App() {
         <header>
           <div>
             <p className="eyebrow">THE ARCHIVE</p>
-            <h1>{activePlaylist?.name || 'Discover music'}</h1>
+            <h1>{activePlaylist?.name || (showFavorites ? 'Your favorites' : 'Discover music')}</h1>
           </div>
           <button className="radio-button" onClick={randomRadio}><Shuffle size={16}/> Surprise me</button>
         </header>
 
-        {!activePlaylist && <section className="search-panel">
+        {!activePlaylist && !showFavorites && <section className="search-panel">
           <label className="search-box">
             <Search size={19}/>
             <input
@@ -315,14 +348,14 @@ export default function App() {
 
         {error && <div className="error">{error}</div>}
 
-        {loading && !activePlaylist ? (
+        {loading && !activePlaylist && !showFavorites ? (
           <div className="loading"><LoaderCircle className="spin"/> Loading archive</div>
         ) : (
           <>
             <div className="results-heading">
-              <span>{activePlaylist ? `${displaySongs.length} tracks` : `${count.toLocaleString()} results`}</span>
-              {activePlaylist && <button className="playlist-play" disabled={!displaySongs.length} onClick={() => togglePlay(displaySongs[0], displaySongs)}>
-                <Play size={16} fill="currentColor"/> Play playlist
+              <span>{activePlaylist || showFavorites ? `${displaySongs.length} tracks` : `${count.toLocaleString()} results`}</span>
+              {(activePlaylist || showFavorites) && <button className="playlist-play" disabled={!displaySongs.length} onClick={() => togglePlay(displaySongs[0], displaySongs)}>
+                <Play size={16} fill="currentColor"/> {showFavorites ? 'Play favorites' : 'Play playlist'}
               </button>}
             </div>
             <section className="grid">
@@ -336,7 +369,7 @@ export default function App() {
                       {stream && <button
                         className="play"
                         aria-label={active && playing ? 'Pause' : 'Play'}
-                        onClick={event => { event.stopPropagation(); togglePlay(song, activePlaylist ? displaySongs : []) }}
+                        onClick={event => { event.stopPropagation(); togglePlay(song, activePlaylist || showFavorites ? displaySongs : []) }}
                       >{active && playing ? <Pause fill="currentColor"/> : <Play fill="currentColor"/>}</button>}
                     </div>
                     <div className="song-meta">
@@ -344,7 +377,7 @@ export default function App() {
                       <p>{song.credited_artists || song.era?.name || 'Unknown artist'}</p>
                     </div>
                     <div className="song-actions">
-                      {!activePlaylist && <button
+                      {!activePlaylist && !showFavorites && <button
                         className="add-track"
                         aria-label="Add to playlist"
                         onClick={event => { event.stopPropagation(); setAddMenuSongId(addMenuSongId === song.id ? null : song.id) }}
@@ -371,8 +404,8 @@ export default function App() {
                 )
               })}
             </section>
-            {!displaySongs.length && <div className="empty"><Disc3/><h2>{activePlaylist ? 'This playlist is empty' : 'No songs found'}</h2><p>{activePlaylist ? 'Add songs from Discover to build your mix.' : 'Try a different search or filter.'}</p></div>}
-            {!activePlaylist && pages > 1 && <div className="pagination">
+            {!displaySongs.length && <div className="empty"><Disc3/><h2>{activePlaylist ? 'This playlist is empty' : showFavorites ? 'No favorites yet' : 'No songs found'}</h2><p>{activePlaylist ? 'Add songs from Discover to build your mix.' : showFavorites ? 'Tap the heart on any song to save it here.' : 'Try a different search or filter.'}</p></div>}
+            {!activePlaylist && !showFavorites && pages > 1 && <div className="pagination">
               <button disabled={page === 1} onClick={() => setPage(v => v - 1)}><ChevronLeft size={18}/></button>
               <span>Page {page} of {pages}</span>
               <button disabled={page >= pages} onClick={() => setPage(v => v + 1)}><ChevronRight size={18}/></button>

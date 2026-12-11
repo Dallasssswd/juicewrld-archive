@@ -1024,13 +1024,26 @@ h1 {
     height: 48px;
   }
 
-  .sidebar nav,
   .stats-card {
     display: none;
   }
 
   .sidebar {
     height: auto;
+  }
+
+  .sidebar nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    margin-top: 6px;
+  }
+
+  .sidebar nav button {
+    justify-content: center;
+    gap: 5px;
+    padding: 9px 4px;
+    font-size: 11px;
   }
 
   .playlist-library {
