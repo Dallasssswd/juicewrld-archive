@@ -57,31 +57,66 @@ function playlistSong(song) {
   }
 }
 
+function getCoverSources(song) {
+  const imageUrls = [
+    song.image_url,
+    song.era?.image_url,
+    song.cover_art_url,
+    song.cover_url,
+  ]
+  const imageSources = imageUrls.flatMap(value => {
+    if (typeof value !== 'string' || !value.trim()) return []
+    try {
+      return [new URL(value, `${API}/`).toString()]
+    } catch {
+      return []
+    }
+  })
+
+  const fileNames = Array.isArray(song.file_names)
+    ? song.file_names
+    : typeof song.file_names === 'string'
+      ? [song.file_names]
+      : []
+  const file = typeof song.file === 'string' ? song.file : song.file?.path || song.file?.file_path
+  const fileInfo = typeof song.file_info === 'string'
+    ? song.file_info
+    : song.file_info?.path || song.file_info?.file_path
+  const paths = [
+    song.path,
+    song.file_path,
+    file,
+    fileInfo,
+    ...fileNames,
+  ].filter((path, index, list) =>
+    typeof path === 'string' && path.trim() && list.indexOf(path) === index
+  )
+  const audioPaths = paths.filter(path => /\.(mp3|wav|flac|m4a|ogg|aac|aiff|opus)$/i.test(path))
+  const coverPaths = audioPaths.length ? audioPaths : paths
+  const embeddedSources = coverPaths.map(path =>
+    `${API}/files/cover-art/?${new URLSearchParams({ path })}`
+  )
+
+  return [...new Set([...imageSources, ...embeddedSources])]
+}
+
 function CoverArt({ song, className }) {
-  const [fallback, setFallback] = useState(false)
-  const [unavailable, setUnavailable] = useState(false)
-  const filePath = getFilePath(song)
-  const coverUrl = filePath
-    ? `${API}/files/cover-art/?path=${encodeURIComponent(filePath)}`
-    : null
-  const imageUrl = song.image_url || song.era?.image_url
-  const src = fallback ? coverUrl : imageUrl || coverUrl
+  const [sourceIndex, setSourceIndex] = useState(0)
+  const sources = getCoverSources(song)
+  const sourceKey = sources.join('\n')
+  const src = sources[sourceIndex]
 
   useEffect(() => {
-    setFallback(false)
-    setUnavailable(false)
-  }, [song.id, song.path, song.image_url, filePath, imageUrl])
+    setSourceIndex(0)
+  }, [song.id, sourceKey])
 
-  if (!src || unavailable) return <Disc3 />
+  if (!src) return <Disc3 />
 
   return <img
     className={className}
     src={src}
     alt={`${song.name || 'Song'} cover art`}
-    onError={() => {
-      if (!fallback && imageUrl && coverUrl) setFallback(true)
-      else setUnavailable(true)
-    }}
+    onError={() => setSourceIndex(index => sources[index] === src ? index + 1 : index)}
   />
 }
 
