@@ -14,6 +14,43 @@ async function api(path, options) {
 
 const categoryOptions = ['', 'released', 'unreleased', 'unsurfaced', 'recording_session']
 
+function getFilePath(song) {
+  const fileNames = Array.isArray(song.file_names)
+    ? song.file_names
+    : typeof song.file_names === 'string'
+      ? [song.file_names]
+      : []
+  return fileNames.find(name => /\.mp3$/i.test(name)) || fileNames[0] || song.path
+}
+
+function CoverArt({ song, className }) {
+  const [fallback, setFallback] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
+  const filePath = getFilePath(song)
+  const coverUrl = filePath
+    ? `${API}/files/cover-art/?path=${encodeURIComponent(filePath)}`
+    : null
+  const imageUrl = song.image_url || song.era?.image_url
+  const src = fallback ? coverUrl : imageUrl || coverUrl
+
+  useEffect(() => {
+    setFallback(false)
+    setUnavailable(false)
+  }, [song.id, song.path, song.image_url])
+
+  if (!src || unavailable) return <Disc3 />
+
+  return <img
+    className={className}
+    src={src}
+    alt={`${song.name || 'Song'} cover art`}
+    onError={() => {
+      if (!fallback && imageUrl && coverUrl) setFallback(true)
+      else setUnavailable(true)
+    }}
+  />
+}
+
 export default function App() {
   const [songs, setSongs] = useState([])
   const [count, setCount] = useState(0)
@@ -74,8 +111,7 @@ export default function App() {
   }, [playing, current])
 
   function getStream(song) {
-    const names = Array.isArray(song.file_names) ? song.file_names : []
-    const path = names.find(name => /\.mp3$/i.test(name)) || names[0] || song.path
+    const path = getFilePath(song)
     if (!path) return null
     return `${API}/files/download/?path=${encodeURIComponent(path)}`
   }
@@ -174,7 +210,7 @@ export default function App() {
                 return (
                   <article className="song-card" key={song.id} onClick={() => setSelected(song)}>
                     <div className="art">
-                      {song.image_url ? <img src={song.image_url} alt=""/> : <Disc3 />}
+                      <CoverArt song={song} />
                       {stream && <button
                         className="play"
                         aria-label={active && playing ? 'Pause' : 'Play'}
@@ -207,7 +243,7 @@ export default function App() {
       {selected && <div className="modal-backdrop" onClick={() => setSelected(null)}>
         <article className="modal" onClick={e => e.stopPropagation()}>
           <button className="modal-close" onClick={() => setSelected(null)}><X/></button>
-          <div className="modal-art">{selected.image_url ? <img src={selected.image_url} alt=""/> : <Disc3/>}</div>
+          <div className="modal-art"><CoverArt song={selected} /></div>
           <div className="modal-content">
             <p className="eyebrow">{selected.category?.replace('_', ' ')}</p>
             <h2>{selected.name}</h2>
