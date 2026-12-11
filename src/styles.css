@@ -198,6 +198,36 @@ main {
 .radio-button:hover { border-color: rgba(255, 98, 92, .55); color: white; }
 .radio-button:disabled { opacity: .6; cursor: wait; }
 
+.header-actions { display: flex; align-items: center; gap: 9px; }
+.sync-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #948a87;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .1em;
+}
+.sync-synced { color: #a7c993; }
+.sync-syncing, .sync-loading { color: #e7ae78; }
+.sync-error { color: #ff8e88; }
+.account-button {
+  display: inline-flex;
+  max-width: 190px;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 11px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: #e3d9d6;
+  background: #171414;
+  font-size: 10px;
+}
+.account-button:hover { border-color: rgba(255,98,92,.5); color: #fff; }
+.account-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-button svg { flex: none; color: #ff9587; }
+
 .hero {
   position: relative;
   display: flex;
@@ -526,6 +556,50 @@ main {
 .lyrics-links a:hover { border-color: var(--accent); color: #ff9b89; background: rgba(255,98,92,.06); }
 .modal-play { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 0; border-radius: 5px; color: #1b1010; background: #ff8b79; font-size: 11px; font-weight: 700; }
 
+.account-modal {
+  position: relative;
+  width: min(440px,100%);
+  padding: 34px;
+  border: 1px solid #443735;
+  border-radius: 12px;
+  background: #171413;
+  box-shadow: 0 24px 80px rgba(0,0,0,.65);
+}
+.account-modal-icon {
+  display: grid;
+  width: 43px;
+  height: 43px;
+  place-items: center;
+  margin-bottom: 20px;
+  border: 1px solid rgba(255,139,121,.25);
+  border-radius: 10px;
+  color: #ff9b89;
+  background: rgba(255,98,92,.08);
+}
+.account-modal > .eyebrow { margin: 0 0 7px; color: #ff8b79; font-size: 9px; letter-spacing: .14em; }
+.account-modal h2 { margin: 0; font-family: Inter,ui-sans-serif,sans-serif; font-size: 28px; letter-spacing: -.04em; }
+.account-description { margin: 9px 0 20px; color: #a99d99; font-size: 12px; line-height: 1.6; }
+.account-setup-note { display: grid; gap: 7px; padding: 13px; border: 1px solid rgba(255,139,121,.2); border-radius: 7px; color: #c8b7b2; background: rgba(255,98,92,.045); font-size: 11px; line-height: 1.55; }
+.account-setup-note strong { color: #f0dfda; font-size: 12px; }
+.auth-form { display: grid; gap: 8px; }
+.auth-form label { margin-top: 5px; color: #baaeaa; font-size: 10px; font-weight: 600; }
+.auth-form input { width: 100%; height: 43px; padding: 0 11px; border: 1px solid #443735; border-radius: 6px; color: white; background: #100e0e; font-size: 12px; }
+.auth-form input::placeholder { color: #706764; }
+.auth-submit, .account-retry, .signout-button { display: inline-flex; min-height: 41px; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 0; border-radius: 6px; color: #1b1010; background: #ff8b79; font-size: 11px; font-weight: 700; }
+.auth-submit { margin-top: 10px; }
+.auth-submit:disabled, .signout-button:disabled { cursor: wait; opacity: .6; }
+.auth-switch { display: flex; justify-content: center; gap: 5px; margin: 8px 0 0; color: #958a86; font-size: 10px; }
+.auth-switch button { padding: 0; border: 0; color: #ff9587; background: transparent; font-size: inherit; }
+.auth-error, .auth-message { margin: 7px 0; font-size: 11px; line-height: 1.5; }
+.auth-error { color: #ffaaa5; }
+.auth-message { color: #b6d59f; }
+.account-identity { display: flex; align-items: center; gap: 9px; padding: 11px; border: 1px solid var(--border); border-radius: 7px; color: #dfd6d3; background: #100e0e; }
+.account-identity span { overflow: hidden; flex: 1; font-size: 11px; text-overflow: ellipsis; }
+.account-identity b { color: #a7c993; font-size: 8px; letter-spacing: .08em; }
+.account-retry { width: 100%; margin-top: 10px; border: 1px solid #443735; color: #ff9b89; background: #211b1a; }
+.signout-button { width: 100%; margin-top: 15px; color: #eee7e4; background: #302523; }
+.signout-button:hover { background: #41312e; }
+
 .create-playlist-modal { position: relative; display: grid; width: min(430px,100%); gap: 12px; padding: 32px; border: 1px solid #443735; border-radius: 12px; background: #171413; box-shadow: 0 24px 80px rgba(0,0,0,.65); }
 .create-playlist-modal h2 { margin: 0 0 8px; font-family: Inter,ui-sans-serif,sans-serif; font-size: 27px; letter-spacing: -.04em; }
 .create-playlist-modal label { color: #aa9d99; font-size: 11px; }
@@ -601,6 +675,10 @@ main {
   main { padding: 18px 14px 120px; }
   .page-header { margin-bottom: 15px; }
   .page-kicker { gap: 6px; font-size: 8px; letter-spacing: .1em; }
+  .header-actions { gap: 5px; }
+  .sync-indicator { display: none; }
+  .account-button { padding: 8px; font-size: 0; }
+  .account-button svg { width: 16px; height: 16px; }
   .page-header .radio-button { padding: 9px; font-size: 0; }
   .page-header .radio-button svg { width: 16px; height: 16px; }
   .hero { min-height: 360px; align-items: flex-start; padding: 26px 22px; }

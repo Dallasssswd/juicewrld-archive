@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ChevronLeft, ChevronRight, Disc3, ExternalLink, Heart, Headphones,
-  Library, ListMusic, ListPlus, LoaderCircle, Pause, Play, Plus, Radio, Search,
-  Shuffle, Sparkles, Trash2, Volume2, X,
+  ChevronLeft, ChevronRight, Cloud, CloudOff, Disc3, ExternalLink, Heart,
+  Headphones, Library, ListMusic, ListPlus, LoaderCircle, LogOut, Pause, Play,
+  Plus, Radio, Search, Shuffle, Sparkles, Trash2, UserRound, Volume2, X,
 } from 'lucide-react'
+import { isSupabaseConfigured, supabase } from './supabase'
 
 const API = 'https://juicewrldapi.com/juicewrld'
 
@@ -14,6 +15,63 @@ async function api(path, options) {
 }
 
 const categoryOptions = ['', 'released', 'unreleased', 'unsurfaced', 'recording_session']
+const emptyLibrary = { favorites: [], favoriteSongs: [], playlists: [] }
+
+function readStoredArray(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || '[]')
+    return Array.isArray(value) ? value : []
+  } catch {
+    return []
+  }
+}
+
+function readStoredLibrary(userId) {
+  const prefix = userId ? `archive-library-${userId}` : 'archive'
+  return {
+    favorites: readStoredArray(userId ? `${prefix}-favorites` : 'archive-favorites'),
+    favoriteSongs: readStoredArray(userId ? `${prefix}-favorite-songs` : 'archive-favorite-songs'),
+    playlists: readStoredArray(userId ? `${prefix}-playlists` : 'archive-playlists'),
+  }
+}
+
+function mergeLibraries(primary = {}, secondary = {}) {
+  const favorites = [...new Set([
+    ...(Array.isArray(primary.favorites) ? primary.favorites : []),
+    ...(Array.isArray(secondary.favorites) ? secondary.favorites : []),
+  ])]
+  const primarySongs = Array.isArray(primary.favorite_songs)
+    ? primary.favorite_songs
+    : Array.isArray(primary.favoriteSongs)
+      ? primary.favoriteSongs
+      : []
+  const secondarySongs = Array.isArray(secondary.favorite_songs)
+    ? secondary.favorite_songs
+    : Array.isArray(secondary.favoriteSongs)
+      ? secondary.favoriteSongs
+      : []
+  const favoriteSongs = [...primarySongs]
+  for (const song of secondarySongs) {
+    if (!favoriteSongs.some(saved => saved.id === song.id)) favoriteSongs.push(song)
+  }
+
+  const primaryPlaylists = Array.isArray(primary.playlists) ? primary.playlists : []
+  const secondaryPlaylists = Array.isArray(secondary.playlists) ? secondary.playlists : []
+  const playlists = primaryPlaylists.map(list => {
+    const extra = secondaryPlaylists.find(item => item.id === list.id)
+    if (!extra) return list
+    const songs = [...(Array.isArray(list.songs) ? list.songs : [])]
+    for (const song of Array.isArray(extra.songs) ? extra.songs : []) {
+      if (!songs.some(saved => saved.id === song.id)) songs.push(song)
+    }
+    return { ...extra, ...list, songs }
+  })
+  for (const list of secondaryPlaylists) {
+    if (!playlists.some(saved => saved.id === list.id)) playlists.push(list)
+  }
+
+  return { favorites, favoriteSongs, playlists }
+}
 
 function formatTime(seconds) {
   if (!Number.isFinite(seconds)) return '0:00'
@@ -148,26 +206,32 @@ export default function App() {
   const [pendingSong, setPendingSong] = useState(null)
   const [addMenuSongId, setAddMenuSongId] = useState(null)
   const [radioLoading, setRadioLoading] = useState(false)
-  const [favorites, setFavorites] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('archive-favorites') || '[]') } catch { return [] }
-  })
+  const [authUser, setAuthUser] = useState(null)
+  const [cloudStatus, setCloudStatus] = useState(isSupabaseConfigured ? 'loading' : 'disabled')
+  const [syncReady, setSyncReady] = useState(!isSupabaseConfigured)
+  const [syncRetry, setSyncRetry] = useState(0)
+  const [showAuth, setShowAuth] = useState(false)
+  const [authMode, setAuthMode] = useState('signin')
+  const [authEmail, setAuthEmail] = useState('')
+  const [authPassword, setAuthPassword] = useState('')
+  const [authBusy, setAuthBusy] = useState(false)
+  const [authError, setAuthError] = useState('')
+  const [authMessage, setAuthMessage] = useState('')
+  const [accountError, setAccountError] = useState('')
+  const [favorites, setFavorites] = useState(() => readStoredLibrary(null).favorites)
   const [favoriteSongs, setFavoriteSongs] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('archive-favorite-songs') || '[]')
-      return Array.isArray(saved) ? saved : []
-    } catch {
-      return []
-    }
+    return readStoredLibrary(null).favoriteSongs
   })
   const [playlists, setPlaylists] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('archive-playlists') || '[]')
-      return Array.isArray(saved) ? saved : []
-    } catch {
-      return []
-    }
+    return readStoredLibrary(null).playlists
   })
   const audioRef = useRef(null)
+  const libraryRef = useRef({ favorites, favoriteSongs, playlists })
+  const guestLibraryRef = useRef({ favorites, favoriteSongs, playlists })
+  const loadedAuthUserRef = useRef(null)
+  const loadLibraryRef = useRef(null)
+  const saveQueueRef = useRef(Promise.resolve())
+  const syncSequenceRef = useRef(0)
   const activePlaylist = playlists.find(list => list.id === activePlaylistId)
   const displaySongs = activePlaylist ? activePlaylist.songs : showFavorites ? favoriteSongs : songs
   const featuredSong = current || songs[0]
@@ -201,16 +265,128 @@ export default function App() {
   }, [page, category, era, search, searchall, lyrics, retryToken])
 
   useEffect(() => {
-    localStorage.setItem('archive-favorites', JSON.stringify(favorites))
-  }, [favorites])
+    const library = { favorites, favoriteSongs, playlists }
+    libraryRef.current = library
+    if (authUser && !syncReady) return
+    const prefix = authUser ? `archive-library-${authUser.id}` : 'archive'
+    if (!authUser) guestLibraryRef.current = library
+    localStorage.setItem(authUser ? `${prefix}-favorites` : 'archive-favorites', JSON.stringify(favorites))
+    localStorage.setItem(authUser ? `${prefix}-favorite-songs` : 'archive-favorite-songs', JSON.stringify(favoriteSongs))
+    localStorage.setItem(authUser ? `${prefix}-playlists` : 'archive-playlists', JSON.stringify(playlists))
+  }, [authUser, favorites, favoriteSongs, playlists, syncReady])
 
   useEffect(() => {
-    localStorage.setItem('archive-playlists', JSON.stringify(playlists))
-  }, [playlists])
+    if (!supabase) {
+      setCloudStatus('disabled')
+      setSyncReady(true)
+      return
+    }
+
+    let active = true
+    let requestId = 0
+
+    const loadLibrary = async user => {
+      if (!user) {
+        requestId += 1
+        loadedAuthUserRef.current = null
+        if (!active) return
+        const guest = guestLibraryRef.current || emptyLibrary
+        setAuthUser(null)
+        setFavorites(guest.favorites)
+        setFavoriteSongs(guest.favoriteSongs)
+        setPlaylists(guest.playlists)
+        setCloudStatus('guest')
+        setSyncReady(true)
+        setAccountError('')
+        return
+      }
+
+      if (loadedAuthUserRef.current === user.id) return
+      loadedAuthUserRef.current = user.id
+      const currentRequestId = ++requestId
+      const cached = readStoredLibrary(user.id)
+      const guest = guestLibraryRef.current || emptyLibrary
+      setAuthUser(user)
+      setCloudStatus('loading')
+      setSyncReady(false)
+      setAccountError('')
+
+      try {
+        const { data, error: loadError } = await supabase
+          .from('user_libraries')
+          .select('favorites, favorite_songs, playlists')
+          .eq('user_id', user.id)
+          .maybeSingle()
+        if (loadError) throw loadError
+        if (!active || currentRequestId !== requestId) return
+
+        const local = mergeLibraries(cached, guest)
+        const library = mergeLibraries(data || emptyLibrary, local)
+        setFavorites(library.favorites)
+        setFavoriteSongs(library.favoriteSongs)
+        setPlaylists(library.playlists)
+        setSyncReady(true)
+        setCloudStatus('synced')
+      } catch (loadError) {
+        if (!active || currentRequestId !== requestId) return
+        loadedAuthUserRef.current = null
+        setCloudStatus('error')
+        setAccountError(`Could not load your cloud library: ${loadError.message}`)
+      }
+    }
+    loadLibraryRef.current = loadLibrary
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        void loadLibrary(session.user)
+      } else {
+        void loadLibrary(null)
+      }
+    })
+
+    return () => {
+      active = false
+      subscription.unsubscribe()
+      loadLibraryRef.current = null
+    }
+  }, [])
 
   useEffect(() => {
-    localStorage.setItem('archive-favorite-songs', JSON.stringify(favoriteSongs))
-  }, [favoriteSongs])
+    if (!authUser || !supabase || !syncReady) return undefined
+
+    const userId = authUser.id
+    const library = { favorites, favorite_songs: favoriteSongs, playlists }
+    const sequence = ++syncSequenceRef.current
+    const timeout = setTimeout(() => {
+      setCloudStatus('syncing')
+      saveQueueRef.current = saveQueueRef.current
+        .catch(() => {})
+        .then(async () => {
+          const { error: saveError } = await supabase
+            .from('user_libraries')
+            .upsert({
+              user_id: userId,
+              favorites: library.favorites,
+              favorite_songs: library.favorite_songs,
+              playlists: library.playlists,
+              updated_at: new Date().toISOString(),
+            }, { onConflict: 'user_id' })
+          if (saveError) throw saveError
+          if (sequence === syncSequenceRef.current) {
+            setCloudStatus('synced')
+            setAccountError('')
+          }
+        })
+        .catch(saveError => {
+          if (sequence === syncSequenceRef.current) {
+            setCloudStatus('error')
+            setAccountError(`Cloud sync failed: ${saveError.message}`)
+          }
+        })
+    }, 500)
+
+    return () => clearTimeout(timeout)
+  }, [authUser, favorites, favoriteSongs, playlists, syncReady, syncRetry])
 
   useEffect(() => {
     const missingIds = favorites.filter(id => !favoriteSongs.some(song => song.id === id))
@@ -353,7 +529,78 @@ export default function App() {
       : { ...list, songs: list.songs.filter(song => song.id !== songId) }))
   }
 
+  async function handleAuthSubmit(event) {
+    event.preventDefault()
+    setAuthError('')
+    setAuthMessage('')
+    if (!supabase) {
+      setAuthError('Cloud accounts are not configured on this site yet.')
+      return
+    }
+
+    guestLibraryRef.current = libraryRef.current
+    setAuthBusy(true)
+    try {
+      if (authMode === 'signup') {
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: authEmail.trim(),
+          password: authPassword,
+          options: {
+            emailRedirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).toString(),
+          },
+        })
+        if (signUpError) throw signUpError
+        if (data.session) {
+          setShowAuth(false)
+          setAuthPassword('')
+          setAuthMessage('Account created. Your library is syncing.')
+        } else {
+          setAuthMessage('Check your email to confirm your new account.')
+        }
+      } else {
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email: authEmail.trim(),
+          password: authPassword,
+        })
+        if (signInError) throw signInError
+        setShowAuth(false)
+        setAuthPassword('')
+      }
+    } catch (submitError) {
+      setAuthError(submitError.message)
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  async function handleSignOut() {
+    if (!supabase) return
+    setAuthError('')
+    setAuthBusy(true)
+    try {
+      const { error: signOutError } = await supabase.auth.signOut()
+      if (signOutError) throw signOutError
+      setShowAuth(false)
+      setAuthPassword('')
+    } catch (signOutError) {
+      setAuthError(signOutError.message)
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
   const pages = Math.ceil(count / 24)
+  const cloudLabel = !isSupabaseConfigured
+    ? 'LOCAL MODE'
+    : !authUser
+      ? 'GUEST MODE'
+      : cloudStatus === 'synced'
+        ? 'SYNCED'
+        : cloudStatus === 'syncing'
+          ? 'SAVING'
+          : cloudStatus === 'loading'
+            ? 'LOADING'
+            : 'SYNC ISSUE'
 
   return (
     <div className="app">
@@ -392,7 +639,19 @@ export default function App() {
       <main>
         <header className="page-header">
           <div className="page-kicker"><span className="live-dot" /> THE JUICE WRLD ARCHIVE <span className="kicker-divider">/</span> A LIFE IN SOUND</div>
-          <button className="radio-button" onClick={randomRadio} disabled={radioLoading}><Shuffle size={16}/> {radioLoading ? 'Tuning in...' : 'Play something random'}</button>
+          <div className="header-actions">
+            <div className={`sync-indicator sync-${cloudStatus}`} title="Playlist and favorite sync status">
+              {authUser ? <Cloud size={14}/> : <CloudOff size={14}/>}
+              <span>{cloudLabel}</span>
+            </div>
+            <button className="account-button" onClick={() => { setAuthError(''); setAuthMessage(''); setAuthPassword(''); setShowAuth(true) }}>
+              <UserRound size={15}/>
+              <span>{authUser?.email || 'Sign in'}</span>
+            </button>
+            <button className="radio-button" onClick={randomRadio} disabled={radioLoading}>
+              <Shuffle size={16}/> {radioLoading ? 'Tuning in...' : 'Play something random'}
+            </button>
+          </div>
         </header>
 
         {!activePlaylist && !showFavorites && <section className="hero">
@@ -525,6 +784,83 @@ export default function App() {
           </>
         )}
       </main>
+
+      {showAuth && <div className="modal-backdrop" onClick={() => { setShowAuth(false); setAuthPassword('') }}>
+        <section className="account-modal" onClick={event => event.stopPropagation()}>
+          <button className="modal-close" aria-label="Close" onClick={() => { setShowAuth(false); setAuthPassword('') }}><X/></button>
+          {authUser ? <>
+            <div className="account-modal-icon"><Cloud size={21}/></div>
+            <p className="eyebrow">YOUR ACCOUNT</p>
+            <h2>You're signed in.</h2>
+            <p className="account-description">Your favorites and playlists sync to this account.</p>
+            <div className="account-identity">
+              <UserRound size={17}/>
+              <span>{authUser.email}</span>
+              <b>{cloudLabel}</b>
+            </div>
+            {accountError && <p className="auth-error">{accountError}</p>}
+            {cloudStatus === 'error' && <button
+              className="account-retry"
+              onClick={() => {
+                if (syncReady) {
+                  setCloudStatus('syncing')
+                  setSyncRetry(retry => retry + 1)
+                } else {
+                  void loadLibraryRef.current?.(authUser)
+                }
+              }}
+            >Retry sync</button>}
+            <button className="signout-button" onClick={handleSignOut} disabled={authBusy}>
+              <LogOut size={16}/> {authBusy ? 'Signing out...' : 'Sign out'}
+            </button>
+          </> : <>
+            <div className="account-modal-icon"><UserRound size={21}/></div>
+            <p className="eyebrow">YOUR MUSIC, EVERYWHERE</p>
+            <h2>{authMode === 'signup' ? 'Create your account' : 'Welcome back'}</h2>
+            <p className="account-description">Sign in to keep your favorites and playlists with you on every device.</p>
+            {!isSupabaseConfigured ? <div className="account-setup-note">
+              <strong>Cloud accounts need a free Supabase project.</strong>
+              <span>Set up the project and add its URL and public anon key as GitHub Actions secrets. See the account setup steps in the repository README.</span>
+            </div> : <form className="auth-form" onSubmit={handleAuthSubmit}>
+              <label htmlFor="account-email">Email</label>
+              <input
+                id="account-email"
+                type="email"
+                autoComplete="email"
+                required
+                value={authEmail}
+                onChange={event => setAuthEmail(event.target.value)}
+                placeholder="you@example.com"
+              />
+              <label htmlFor="account-password">Password</label>
+              <input
+                id="account-password"
+                type="password"
+                autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                minLength={6}
+                required
+                value={authPassword}
+                onChange={event => setAuthPassword(event.target.value)}
+                placeholder="At least 6 characters"
+              />
+              {authError && <p className="auth-error">{authError}</p>}
+              {authMessage && <p className="auth-message">{authMessage}</p>}
+              <button className="auth-submit" disabled={authBusy}>
+                {authBusy ? 'One moment...' : authMode === 'signup' ? 'Create account' : 'Sign in'}
+              </button>
+              <p className="auth-switch">
+                {authMode === 'signup' ? 'Already have an account?' : 'New to the archive?'}
+                <button type="button" onClick={() => {
+                  setAuthMode(mode => mode === 'signup' ? 'signin' : 'signup')
+                  setAuthError('')
+                  setAuthMessage('')
+                }}>{authMode === 'signup' ? 'Sign in' : 'Create one'}</button>
+              </p>
+            </form>}
+            {!isSupabaseConfigured && authError && <p className="auth-error">{authError}</p>}
+          </>}
+        </section>
+      </div>}
 
       {selected && <div className="modal-backdrop" onClick={() => setSelected(null)}>
         <article className="modal" onClick={e => e.stopPropagation()}>
