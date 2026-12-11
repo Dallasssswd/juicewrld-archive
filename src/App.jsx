@@ -27,7 +27,16 @@ function getFilePath(song) {
     : typeof song.file_names === 'string'
       ? [song.file_names]
       : []
-  return song.path || fileNames.find(name => /\.mp3$/i.test(name)) || fileNames[0]
+  const file = typeof song.file === 'string' ? { path: song.file } : song.file
+  const fileInfo = typeof song.file_info === 'string' ? { path: song.file_info } : song.file_info
+  return song.path
+    || song.file_path
+    || file?.path
+    || file?.file_path
+    || fileInfo?.path
+    || fileInfo?.file_path
+    || fileNames.find(name => /\.mp3$/i.test(name))
+    || fileNames[0]
 }
 
 function playlistSong(song) {
@@ -101,6 +110,7 @@ export default function App() {
   const [showCreatePlaylist, setShowCreatePlaylist] = useState(false)
   const [pendingSong, setPendingSong] = useState(null)
   const [addMenuSongId, setAddMenuSongId] = useState(null)
+  const [radioLoading, setRadioLoading] = useState(false)
   const [favorites, setFavorites] = useState(() => {
     try { return JSON.parse(localStorage.getItem('archive-favorites') || '[]') } catch { return [] }
   })
@@ -222,18 +232,46 @@ export default function App() {
   }
 
   async function randomRadio() {
+    if (radioLoading) return
+    setRadioLoading(true)
+    setError('')
     try {
       const data = await api('/radio/random/')
-      const song = data.song || data
-      const stream = getStream(song)
-      if (stream) {
-        setCurrent({ ...song, name: song.name || data.title, stream })
-        setPlaying(true)
-        setPlayhead(0)
-        setDuration(0)
+      const songData = data.song && typeof data.song === 'object' ? data.song : data
+      const file = data.file ?? data.file_info ?? data.audio ?? songData.file
+      const filePathCandidates = [
+        songData.path,
+        songData.file_path,
+        data.path,
+        data.file_path,
+        typeof file === 'string' ? file : file?.path,
+        typeof file === 'string' ? file : file?.file_path,
+      ]
+      const filePath = filePathCandidates.find(path => typeof path === 'string' && path.trim())
+      const song = {
+        ...songData,
+        id: songData.id ?? `radio-${Date.now()}`,
+        name: songData.name || data.title || file?.name || 'Radio track',
+        path: songData.path || filePath,
+        file_names: songData.file_names || filePath,
       }
+      const stream = getStream(song)
+      if (!stream) throw new Error('Radio returned a track without a playable file path.')
+      setCurrent({ ...song, stream })
+      setPlaying(true)
+      setPlayhead(0)
+      setDuration(0)
     } catch (err) {
-      setError(err.message)
+      const fallbackTracks = songs.filter(song => getStream(song))
+      const fallback = fallbackTracks[Math.floor(Math.random() * fallbackTracks.length)]
+      if (fallback) {
+        togglePlay(fallback, fallbackTracks)
+        setError(`Radio is unavailable; playing a random catalog track instead. ${err.message}`)
+      } else {
+        setError(err.message)
+      }
+    } finally {
+      setRadioLoading(false)
     }
   }
 
@@ -285,7 +323,7 @@ export default function App() {
         <div className="brand"><Disc3 /> <span>JUICE WRLD</span></div>
         <nav>
           <button className={!activePlaylist && !showFavorites ? 'nav-active' : ''} onClick={() => { setActivePlaylistId(null); setShowFavorites(false) }}><Library size={18}/> Discover</button>
-          <button onClick={randomRadio}><Radio size={18}/> Radio</button>
+          <button onClick={randomRadio} disabled={radioLoading}><Radio size={18}/> {radioLoading ? 'Tuning in...' : 'Radio'}</button>
           <button className={showFavorites ? 'nav-active' : ''} onClick={() => { setActivePlaylistId(null); setShowFavorites(true) }}><Heart size={18}/> Favorites <b>{favorites.length}</b></button>
         </nav>
         <div className="playlist-library">
@@ -319,7 +357,7 @@ export default function App() {
             <p className="eyebrow">THE ARCHIVE</p>
             <h1>{activePlaylist?.name || (showFavorites ? 'Your favorites' : 'Discover music')}</h1>
           </div>
-          <button className="radio-button" onClick={randomRadio}><Shuffle size={16}/> Surprise me</button>
+          <button className="radio-button" onClick={randomRadio} disabled={radioLoading}><Shuffle size={16}/> {radioLoading ? 'Tuning in...' : 'Surprise me'}</button>
         </header>
 
         {!activePlaylist && !showFavorites && <section className="search-panel">
