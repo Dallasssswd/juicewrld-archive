@@ -14,6 +14,13 @@ async function api(path, options) {
 
 const categoryOptions = ['', 'released', 'unreleased', 'unsurfaced', 'recording_session']
 
+function formatTime(seconds) {
+  if (!Number.isFinite(seconds)) return '0:00'
+  const minutes = Math.floor(seconds / 60)
+  const remainingSeconds = Math.floor(seconds % 60).toString().padStart(2, '0')
+  return `${minutes}:${remainingSeconds}`
+}
+
 function getFilePath(song) {
   const fileNames = Array.isArray(song.file_names)
     ? song.file_names
@@ -67,6 +74,8 @@ export default function App() {
   const [selected, setSelected] = useState(null)
   const [current, setCurrent] = useState(null)
   const [playing, setPlaying] = useState(false)
+  const [playhead, setPlayhead] = useState(0)
+  const [duration, setDuration] = useState(0)
   const [favorites, setFavorites] = useState(() => {
     try { return JSON.parse(localStorage.getItem('archive-favorites') || '[]') } catch { return [] }
   })
@@ -127,6 +136,8 @@ export default function App() {
     } else {
       setCurrent({ ...song, stream })
       setPlaying(true)
+      setPlayhead(0)
+      setDuration(0)
     }
   }
 
@@ -138,6 +149,8 @@ export default function App() {
       if (stream) {
         setCurrent({ ...song, name: song.name || data.title, stream })
         setPlaying(true)
+        setPlayhead(0)
+        setDuration(0)
       }
     } catch (err) {
       setError(err.message)
@@ -263,22 +276,50 @@ export default function App() {
         </article>
       </div>}
 
-      {current && <footer className="player">
+      {current && <footer className={`player${playing ? ' is-playing' : ''}`}>
         <div className="now-playing">
-          <div className="mini-art"><Disc3/></div>
-          <div><strong>{current.name}</strong><span>{current.credited_artists || current.era?.name}</span></div>
+          <div className="mini-art"><div className="vinyl-label"><CoverArt song={current} /></div></div>
+          <div className="now-playing-copy">
+            <strong>{current.name}</strong>
+            <span>{current.credited_artists || current.era?.name || 'Juice WRLD'}</span>
+          </div>
         </div>
-        <button className="player-play" onClick={() => setPlaying(v => !v)}>{playing ? <Pause fill="currentColor"/> : <Play fill="currentColor"/>}</button>
+        <div className="player-center">
+          <button className="player-play" aria-label={playing ? 'Pause' : 'Play'} onClick={() => setPlaying(v => !v)}>
+            {playing ? <Pause fill="currentColor"/> : <Play fill="currentColor"/>}
+          </button>
+          <div className="timeline">
+            <span>{formatTime(playhead)}</span>
+            <input
+              aria-label="Track position"
+              type="range"
+              min="0"
+              max={duration || 0}
+              step="1"
+              value={Math.min(playhead, duration)}
+              style={{ '--progress': `${duration ? (playhead / duration) * 100 : 0}%` }}
+              disabled={!duration}
+              onChange={event => {
+                const nextTime = Number(event.target.value)
+                if (audioRef.current) audioRef.current.currentTime = nextTime
+                setPlayhead(nextTime)
+              }}
+            />
+            <span>{formatTime(duration)}</span>
+          </div>
+        </div>
         <audio
           ref={audioRef}
           src={current.stream}
+          onLoadedMetadata={event => setDuration(event.currentTarget.duration)}
+          onTimeUpdate={event => setPlayhead(event.currentTarget.currentTime)}
           onEnded={() => randomRadio()}
           onError={() => {
             setPlaying(false)
             setError(`Could not load audio for ${current.name}. The file may be unavailable.`)
           }}
         />
-        <div className="volume"><Volume2/><span>Audio</span></div>
+        <div className="volume"><Volume2/><span>JUICE WRLD RADIO</span></div>
       </footer>}
     </div>
   )
