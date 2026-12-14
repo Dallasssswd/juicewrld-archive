@@ -271,6 +271,7 @@ export default function App() {
   const [showCreatePlaylist, setShowCreatePlaylist] = useState(false)
   const [pendingSong, setPendingSong] = useState(null)
   const [addMenuSongId, setAddMenuSongId] = useState(null)
+  const [playerPlaylistMenu, setPlayerPlaylistMenu] = useState(false)
   const [radioLoading, setRadioLoading] = useState(false)
   const [authUser, setAuthUser] = useState(null)
   const [cloudStatus, setCloudStatus] = useState(isSupabaseConfigured ? 'loading' : 'disabled')
@@ -672,6 +673,7 @@ export default function App() {
     setPlaylistName('')
     setShowCreatePlaylist(false)
     setPendingSong(null)
+    setPlayerPlaylistMenu(false)
   }
 
   function addToPlaylist(playlistId, song) {
@@ -680,6 +682,7 @@ export default function App() {
       ? list
       : { ...list, songs: list.songs.some(item => item.id === song.id) ? list.songs : [...list.songs, savedSong] }))
     setAddMenuSongId(null)
+    setPlayerPlaylistMenu(false)
   }
 
   function removeFromPlaylist(songId) {
@@ -1368,6 +1371,34 @@ export default function App() {
               <span>{current.credited_artists || current.era?.name || 'Juice WRLD'}</span>
             </span>
           </button>
+          <div className="player-library-actions">
+            <button
+              className={`player-library-action${favorites.includes(current.id) ? ' liked' : ''}`}
+              aria-label={favorites.includes(current.id) ? 'Remove from favorites' : 'Add to favorites'}
+              aria-pressed={favorites.includes(current.id)}
+              title={favorites.includes(current.id) ? 'Remove from favorites' : 'Add to favorites'}
+              onClick={() => toggleFavorite(current)}
+            ><Heart size={17} fill={favorites.includes(current.id) ? 'currentColor' : 'none'}/></button>
+            <button
+              className={`player-library-action${playerPlaylistMenu ? ' selected' : ''}`}
+              aria-label="Add current song to playlist"
+              aria-expanded={playerPlaylistMenu}
+              title="Add to playlist"
+              onClick={() => setPlayerPlaylistMenu(value => !value)}
+            ><ListPlus size={18}/></button>
+            {playerPlaylistMenu && <div className="player-add-menu">
+              <strong>Add to playlist</strong>
+              {playlists.map(list => <button key={list.id} onClick={() => addToPlaylist(list.id, current)}>
+                <ListMusic size={14}/>{list.name}
+              </button>)}
+              {!playlists.length && <span className="player-add-menu-empty">No playlists yet.</span>}
+              <button className="create-from-menu" onClick={() => {
+                setPendingSong(current)
+                setShowCreatePlaylist(true)
+                setPlayerPlaylistMenu(false)
+              }}><Plus size={14}/> New playlist</button>
+            </div>}
+          </div>
         </div>
         <div className="player-center">
           <div className="player-controls">

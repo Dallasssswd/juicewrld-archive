@@ -630,9 +630,19 @@ main {
   backdrop-filter: blur(18px);
 }
 
-.now-playing { display: flex; min-width: 0; align-items: center; gap: 12px; padding-left: 19px; }
-.now-playing-open { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 0; border: 0; color: inherit; background: transparent; text-align: left; }
+.now-playing { display: flex; min-width: 0; align-items: center; gap: 8px; padding-left: 19px; }
+.now-playing-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; padding: 0; border: 0; color: inherit; background: transparent; text-align: left; }
 .now-playing-open:hover .now-playing-copy strong { color: #ff9b89; }
+.player-library-actions { position: relative; display: flex; flex: none; align-items: center; gap: 4px; }
+.player-library-action { display: grid; place-items: center; width: 28px; height: 30px; padding: 0; border: 0; border-radius: 5px; color: #958a86; background: transparent; }
+.player-library-action:hover, .player-library-action.selected { color: #ff9b89; background: rgba(255,255,255,.05); }
+.player-library-action.liked { color: var(--accent); }
+.player-add-menu { position: absolute; z-index: 3; bottom: calc(100% + 15px); left: -4px; display: grid; min-width: 190px; max-width: 250px; gap: 3px; padding: 8px; border: 1px solid #443735; border-radius: 8px; background: #211b1a; box-shadow: 0 12px 35px rgba(0,0,0,.58); }
+.player-add-menu strong { padding: 6px 8px; color: #a99a96; font-size: 9px; letter-spacing: .12em; text-transform: uppercase; }
+.player-add-menu button { display: flex; align-items: center; gap: 7px; overflow: hidden; padding: 8px; border: 0; border-radius: 5px; color: #eee7e4; background: transparent; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.player-add-menu button:hover { background: #342927; }
+.player-add-menu .create-from-menu { border-top: 1px solid #443735; border-radius: 0; color: #ff9b89; }
+.player-add-menu-empty { padding: 7px 8px; color: #928783; font-size: 10px; }
 .mini-art { position: relative; display: grid; flex: none; place-items: center; width: 52px; height: 52px; overflow: hidden; border: 1px solid #50413f; border-radius: 50%; background: repeating-radial-gradient(circle,#262122 0 1px,#0c0b0b 2px 4px); box-shadow: 0 3px 12px rgba(0,0,0,.5); }
 .mini-art::before, .mini-art::after { position: absolute; z-index: 2; border: 1px solid rgba(255,255,255,.1); border-radius: 50%; content: ""; pointer-events: none; }
 .mini-art::before { inset: 5px; }.mini-art::after { inset: 2px; }
@@ -768,20 +778,23 @@ main {
   .song-meta p { font-size: 9px; }
   .song-actions { right: 10px; bottom: 12px; }
   .play { width: 35px; height: 35px; opacity: 1; transform: none; }
-  .player { grid-template-columns: minmax(0,1fr) minmax(126px,auto) 56px; height: 72px; }
-  .now-playing { gap: 8px; padding-left: 9px; }
-  .now-playing-open { gap: 7px; }
+  .player { grid-template-columns: minmax(0,1fr) minmax(120px,auto) 48px; height: 72px; }
+  .now-playing { gap: 3px; padding-left: 7px; }
+  .now-playing-open { gap: 5px; }
   .mini-art { width: 43px; height: 43px; }
-  .now-playing-copy strong { max-width: 25vw; font-size: 10px; }
-  .now-playing-copy span { max-width: 25vw; font-size: 9px; }
+  .now-playing-copy strong { max-width: 18vw; font-size: 10px; }
+  .now-playing-copy span { max-width: 18vw; font-size: 9px; }
+  .player-library-actions { gap: 0; }
+  .player-library-action { width: 25px; }
+  .player-add-menu { left: auto; right: 0; }
   .player-center { justify-self: center; }
   .player-controls { gap: 2px; }
-  .lyrics-toggle, .player-icon-control { padding: 3px; }
-  .player-play { width: 28px; height: 28px; }
+  .lyrics-toggle, .player-icon-control { padding: 2px; }
+  .player-play { width: 26px; height: 26px; }
   .timeline { display: none; }
   .volume { gap: 4px; padding-right: 6px; }
   .volume svg { width: 12px; flex: none; }
-  .volume input { width: 32px; }
+  .volume input { width: 24px; }
   .synced-lyrics-panel { right: 10px; bottom: 82px; left: 10px; width: auto; height: min(58vh,470px); }
   .synced-lyrics-header { padding: 12px; }
   .synced-lyrics-list { padding: 16px; }
