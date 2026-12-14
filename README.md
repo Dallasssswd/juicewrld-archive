@@ -12,6 +12,7 @@ A React music archive app for browsing, searching, and playing catalog data from
 - Range-capable audio streaming
 - Favorites and playlists saved locally for guests
 - Optional Supabase accounts to sync favorites and playlists across devices
+- Synced lyrics from timestamped `.lrc` files you provide
 
 ## Development
 
@@ -44,3 +45,7 @@ Guest mode works without an account. To enable email/password accounts and cloud
 7. Re-run **Deploy to GitHub Pages** from the repository's **Actions** tab so the new build picks up the secrets.
 
 The first sign-in merges the current guest library with that account's cloud library. New changes sync automatically after a short delay. Email verification behavior is controlled by the Supabase project's Auth settings.
+
+## Synced lyrics
+
+Start a track, open the captions button in the player, and choose a timestamped `.lrc` file. Active lines follow playback, and selecting a line seeks to its timestamp. Imported lyric files are stored locally in the current browser and are not uploaded or synced to Supabase.

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ChevronLeft, ChevronRight, Cloud, CloudOff, Disc3, ExternalLink, Heart,
-  Headphones, Library, ListMusic, ListPlus, LoaderCircle, LogOut, Pause, Play,
-  Plus, Radio, Search, Shuffle, Sparkles, Trash2, UserRound, Volume2, X,
+  Captions, ChevronLeft, ChevronRight, Cloud, CloudOff, Disc3, ExternalLink,
+  FileUp, Heart, Headphones, Library, ListMusic, ListPlus, LoaderCircle, LogOut,
+  Music2, Pause, Play, Plus, Radio, Search, Shuffle, Sparkles, Trash2, UserRound,
+  Volume2, X,
 } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './supabase'
+import { findActiveLyric, parseLrc } from './lyrics'
 
 const API = 'https://juicewrldapi.com/juicewrld'
 
@@ -23,6 +25,15 @@ function readStoredArray(key) {
     return Array.isArray(value) ? value : []
   } catch {
     return []
+  }
+}
+
+function readStoredObject(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || '{}')
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  } catch {
+    return {}
   }
 }
 
@@ -199,6 +210,9 @@ export default function App() {
   const [playhead, setPlayhead] = useState(0)
   const [duration, setDuration] = useState(0)
   const [volume, setVolume] = useState(0.75)
+  const [showSyncedLyrics, setShowSyncedLyrics] = useState(false)
+  const [syncedLyrics, setSyncedLyrics] = useState(() => readStoredObject('archive-synced-lyrics'))
+  const [lyricsImportError, setLyricsImportError] = useState('')
   const [activePlaylistId, setActivePlaylistId] = useState(null)
   const [showFavorites, setShowFavorites] = useState(false)
   const [playlistName, setPlaylistName] = useState('')
@@ -226,6 +240,8 @@ export default function App() {
     return readStoredLibrary(null).playlists
   })
   const audioRef = useRef(null)
+  const lyricLineRefs = useRef([])
+  const lyricsFileRef = useRef(null)
   const libraryRef = useRef({ favorites, favoriteSongs, playlists })
   const guestLibraryRef = useRef({ favorites, favoriteSongs, playlists })
   const loadedAuthUserRef = useRef(null)
@@ -235,6 +251,8 @@ export default function App() {
   const activePlaylist = playlists.find(list => list.id === activePlaylistId)
   const displaySongs = activePlaylist ? activePlaylist.songs : showFavorites ? favoriteSongs : songs
   const featuredSong = current || songs[0]
+  const currentLyrics = current ? syncedLyrics[String(current.id)] || [] : []
+  const activeLyricIndex = findActiveLyric(currentLyrics, playhead)
 
   useEffect(() => {
     Promise.allSettled([api('/stats/'), api('/eras/')]).then(([statsRes, erasRes]) => {
@@ -415,6 +433,15 @@ export default function App() {
     if (audioRef.current) audioRef.current.volume = volume
   }, [volume, current])
 
+  useEffect(() => {
+    localStorage.setItem('archive-synced-lyrics', JSON.stringify(syncedLyrics))
+  }, [syncedLyrics])
+
+  useEffect(() => {
+    if (!showSyncedLyrics || activeLyricIndex < 0) return
+    lyricLineRefs.current[activeLyricIndex]?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [activeLyricIndex, showSyncedLyrics])
+
   function getStream(song) {
     const path = getFilePath(song)
     if (!path) return null
@@ -433,6 +460,7 @@ export default function App() {
       setPlayQueue(queue)
       setPlayhead(0)
       setDuration(0)
+      setLyricsImportError('')
     }
   }
 
@@ -475,6 +503,7 @@ export default function App() {
       setPlaying(true)
       setPlayhead(0)
       setDuration(0)
+      setLyricsImportError('')
     } catch (err) {
       const fallbackTracks = songs.filter(song => getStream(song))
       const fallback = fallbackTracks[Math.floor(Math.random() * fallbackTracks.length)]
@@ -527,6 +556,25 @@ export default function App() {
     setPlaylists(lists => lists.map(list => list.id !== activePlaylistId
       ? list
       : { ...list, songs: list.songs.filter(song => song.id !== songId) }))
+  }
+
+  async function importSyncedLyrics(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    setLyricsImportError('')
+    if (!file || !current) return
+
+    try {
+      const parsed = parseLrc(await file.text())
+      if (!parsed.length) {
+        setLyricsImportError('No timed lines found. Choose an .lrc file with timestamps like [00:12.50].')
+        return
+      }
+      setSyncedLyrics(lyrics => ({ ...lyrics, [String(current.id)]: parsed }))
+      setLyricsImportError('')
+    } catch (importError) {
+      setLyricsImportError(`Could not read that lyrics file: ${importError.message}`)
+    }
   }
 
   async function handleAuthSubmit(event) {
@@ -862,6 +910,51 @@ export default function App() {
         </section>
       </div>}
 
+      {showSyncedLyrics && current && <section className="synced-lyrics-panel" aria-label="Synced lyrics">
+        <header className="synced-lyrics-header">
+          <div className="synced-lyrics-heading">
+            <Captions size={18}/>
+            <div><span>NOW PLAYING</span><strong>{current.name}</strong></div>
+          </div>
+          <div className="synced-lyrics-actions">
+            <input
+              ref={lyricsFileRef}
+              className="lyrics-file-input"
+              type="file"
+              accept=".lrc,text/plain"
+              onChange={importSyncedLyrics}
+            />
+            <button className="lyrics-import" onClick={() => lyricsFileRef.current?.click()}>
+              <FileUp size={15}/> Add .LRC
+            </button>
+            <button className="lyrics-close" aria-label="Close lyrics" onClick={() => setShowSyncedLyrics(false)}><X size={18}/></button>
+          </div>
+        </header>
+        {lyricsImportError && <p className="lyrics-import-error panel-error">{lyricsImportError}</p>}
+        {currentLyrics.length ? <>
+          <div className="synced-lyrics-list">
+            {currentLyrics.map((line, index) => (
+              <button
+                className={`synced-lyric-line${index === activeLyricIndex ? ' active' : ''}`}
+                key={`${line.time}-${index}`}
+                ref={element => { lyricLineRefs.current[index] = element }}
+                onClick={() => {
+                  if (audioRef.current) audioRef.current.currentTime = line.time
+                  setPlayhead(line.time)
+                }}
+              >{line.text}</button>
+            ))}
+          </div>
+          <p className="lyrics-source-note">Timed lines from your .LRC file · saved in this browser</p>
+        </> : <div className="lyrics-empty">
+          <div className="lyrics-empty-icon"><Music2 size={22}/></div>
+          <h2>Bring the words in time.</h2>
+          <p>Load a timed <code>.lrc</code> file to follow along. The active line will light up as the song plays.</p>
+          <button className="lyrics-import primary" onClick={() => lyricsFileRef.current?.click()}><FileUp size={16}/> Choose an .LRC file</button>
+          <small>Use a lyrics file you have the right to use. Lines stay on this device.</small>
+        </div>}
+      </section>}
+
       {selected && <div className="modal-backdrop" onClick={() => setSelected(null)}>
         <article className="modal" onClick={e => e.stopPropagation()}>
           <button className="modal-close" onClick={() => setSelected(null)}><X/></button>
@@ -922,9 +1015,14 @@ export default function App() {
           </div>
         </div>
         <div className="player-center">
-          <button className="player-play" aria-label={playing ? 'Pause' : 'Play'} onClick={() => setPlaying(v => !v)}>
-            {playing ? <Pause fill="currentColor"/> : <Play fill="currentColor"/>}
-          </button>
+          <div className="player-controls">
+            <button className="lyrics-toggle" aria-label="Toggle synced lyrics" title="Synced lyrics" onClick={() => { setLyricsImportError(''); setShowSyncedLyrics(value => !value) }}>
+              <Captions size={18}/>
+            </button>
+            <button className="player-play" aria-label={playing ? 'Pause' : 'Play'} onClick={() => setPlaying(v => !v)}>
+              {playing ? <Pause fill="currentColor"/> : <Play fill="currentColor"/>}
+            </button>
+          </div>
           <div className="timeline">
             <span>{formatTime(playhead)}</span>
             <input
