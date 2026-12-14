@@ -9,7 +9,8 @@ A React music archive app for browsing, searching, and playing catalog data from
 - Paginated catalog results
 - Song detail modal
 - Random radio playback
-- Range-capable audio streaming
+- Audio player with previous/next, repeat, seek, and volume controls
+- Click the now-playing track to view its cover art, spinning vinyl, and track details
 - Favorites and playlists saved locally for guests
 - Optional Supabase accounts to sync favorites and playlists across devices
 - Synced lyrics from timestamped `.lrc` files you provide

@@ -3,8 +3,8 @@ import {
   Captions, ChevronLeft, ChevronRight, Cloud, CloudDrizzle, CloudFog, CloudLightning,
   CloudOff, CloudRain, CloudSnow, Disc3, ExternalLink, FileUp, Heart, Headphones,
   Home as HomeIcon, Library, ListMusic, ListPlus, LoaderCircle, LogOut, MapPin,
-  Music2, Pause, Play, Plus, Radio, RefreshCw, Search, Settings2, Shuffle, Sparkles,
-  Sun, Trash2, UserRound, Volume2, X,
+  Music2, Pause, Play, Plus, Radio, RefreshCw, Repeat, Search, Settings2, Shuffle,
+  SkipBack, SkipForward, Sparkles, Sun, Trash2, UserRound, Volume2, X,
 } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './supabase'
 import { findActiveLyric, parseLrc } from './lyrics'
@@ -249,6 +249,7 @@ export default function App() {
   const [current, setCurrent] = useState(null)
   const [playing, setPlaying] = useState(false)
   const [playQueue, setPlayQueue] = useState([])
+  const [loopTrack, setLoopTrack] = useState(false)
   const [playhead, setPlayhead] = useState(0)
   const [duration, setDuration] = useState(0)
   const [volume, setVolume] = useState(0.75)
@@ -589,6 +590,18 @@ export default function App() {
     }
   }
 
+  function playPreviousInQueue() {
+    if (!audioRef.current) return
+    const currentIndex = playQueue.findIndex(song => song.id === current?.id)
+    if (playhead > 3 || currentIndex <= 0) {
+      audioRef.current.currentTime = 0
+      setPlayhead(0)
+      setPlaying(true)
+      return
+    }
+    togglePlay(playQueue[currentIndex - 1], playQueue)
+  }
+
   async function randomRadio() {
     if (radioLoading) return
     setRadioLoading(true)
@@ -877,14 +890,16 @@ export default function App() {
             <article className="home-widget home-now-playing">
               <div className="home-widget-heading"><span>NOW PLAYING</span><Headphones size={16}/></div>
               {current ? <div className="home-current-track">
-                <div className="home-current-art"><CoverArt song={current}/></div>
-                <div className="home-current-copy">
-                  <strong>{current.name}</strong>
-                  <span>{current.credited_artists || current.era?.name || 'Juice WRLD'}</span>
-                  <div className="home-playback-progress">
-                    <span style={{ width: duration ? `${Math.min(100, (playhead / duration) * 100)}%` : '0%' }}/>
-                  </div>
-                </div>
+                <button className="home-current-open" onClick={() => setSelected(current)} aria-label={`View details for ${current.name}`}>
+                  <span className="home-current-art"><CoverArt song={current}/></span>
+                  <span className="home-current-copy">
+                    <strong>{current.name}</strong>
+                    <span>{current.credited_artists || current.era?.name || 'Juice WRLD'}</span>
+                    <span className="home-playback-progress">
+                      <span style={{ width: duration ? `${Math.min(100, (playhead / duration) * 100)}%` : '0%' }}/>
+                    </span>
+                  </span>
+                </button>
                 <button aria-label={playing ? 'Pause current song' : 'Play current song'} onClick={() => setPlaying(value => !value)}>
                   {playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}
                 </button>
@@ -955,7 +970,7 @@ export default function App() {
             <p>Every era. Every version. One place to get lost in the sound of Juice WRLD.</p>
             <div className="hero-actions">
               {featuredSong
-                ? <button className="hero-play" onClick={() => togglePlay(featuredSong)}>
+                ? <button className="hero-play" onClick={() => togglePlay(featuredSong, songs)}>
                     <Play size={16} fill="currentColor"/> Play featured track
                   </button>
                 : <button className="hero-play" onClick={randomRadio} disabled={radioLoading}>
@@ -1029,7 +1044,7 @@ export default function App() {
                       {stream && <button
                         className="play"
                         aria-label={active && playing ? 'Pause' : 'Play'}
-                        onClick={event => { event.stopPropagation(); togglePlay(song, activePlaylist || showFavorites ? displaySongs : []) }}
+                        onClick={event => { event.stopPropagation(); togglePlay(song, activePlaylist || showFavorites ? displaySongs : songs) }}
                       >{active && playing ? <Pause fill="currentColor"/> : <Play fill="currentColor"/>}</button>}
                     </div>
                     <div className="song-meta">
@@ -1291,7 +1306,12 @@ export default function App() {
       {selected && <div className="modal-backdrop" onClick={() => setSelected(null)}>
         <article className="modal" onClick={e => e.stopPropagation()}>
           <button className="modal-close" onClick={() => setSelected(null)}><X/></button>
-          <div className="modal-art"><CoverArt song={selected} /></div>
+          <div className={`modal-art${playing && current?.id === selected.id ? ' modal-art-playing' : ''}`}>
+            <div className="modal-vinyl">
+              <div className="modal-vinyl-label"><CoverArt song={selected}/></div>
+            </div>
+            <div className="modal-cover"><CoverArt song={selected}/></div>
+          </div>
           <div className="modal-content">
             <p className="eyebrow">{selected.category?.replace('_', ' ')}</p>
             <h2>{selected.name}</h2>
@@ -1316,7 +1336,7 @@ export default function App() {
                 rel="noreferrer"
               >Musixmatch <ExternalLink size={13}/></a>
             </div>
-            {getStream(selected) && <button className="modal-play" onClick={() => togglePlay(selected)}><Play fill="currentColor"/> Play track</button>}
+            {getStream(selected) && <button className="modal-play" onClick={() => togglePlay(selected, playQueue.length ? playQueue : songs)}><Play fill="currentColor"/> Play track</button>}
           </div>
         </article>
       </div>}
@@ -1341,19 +1361,34 @@ export default function App() {
 
       {current && <footer className={`player${playing ? ' is-playing' : ''}`}>
         <div className="now-playing">
-          <div className="mini-art"><div className="vinyl-label"><CoverArt song={current} /></div></div>
-          <div className="now-playing-copy">
-            <strong>{current.name}</strong>
-            <span>{current.credited_artists || current.era?.name || 'Juice WRLD'}</span>
-          </div>
+          <button className="now-playing-open" onClick={() => setSelected(current)} aria-label={`View details for ${current.name}`}>
+            <span className="mini-art"><span className="vinyl-label"><CoverArt song={current} /></span></span>
+            <span className="now-playing-copy">
+              <strong>{current.name}</strong>
+              <span>{current.credited_artists || current.era?.name || 'Juice WRLD'}</span>
+            </span>
+          </button>
         </div>
         <div className="player-center">
           <div className="player-controls">
+            <button
+              className={`player-icon-control${loopTrack ? ' control-active' : ''}`}
+              aria-label={loopTrack ? 'Turn repeat off' : 'Repeat current track'}
+              aria-pressed={loopTrack}
+              title={loopTrack ? 'Repeat on' : 'Repeat current track'}
+              onClick={() => setLoopTrack(value => !value)}
+            ><Repeat size={16}/></button>
             <button className="lyrics-toggle" aria-label="Toggle synced lyrics" title="Synced lyrics" onClick={() => { setLyricsImportError(''); setShowSyncedLyrics(value => !value) }}>
               <Captions size={18}/>
             </button>
+            <button className="player-icon-control" aria-label="Previous track" title="Previous track" onClick={playPreviousInQueue}>
+              <SkipBack size={17} fill="currentColor"/>
+            </button>
             <button className="player-play" aria-label={playing ? 'Pause' : 'Play'} onClick={() => setPlaying(v => !v)}>
               {playing ? <Pause fill="currentColor"/> : <Play fill="currentColor"/>}
+            </button>
+            <button className="player-icon-control" aria-label="Next track" title="Next track" onClick={playNextInQueue}>
+              <SkipForward size={17} fill="currentColor"/>
             </button>
           </div>
           <div className="timeline">
@@ -1379,6 +1414,7 @@ export default function App() {
         <audio
           ref={audioRef}
           src={current.stream}
+          loop={loopTrack}
           onLoadedMetadata={event => setDuration(event.currentTarget.duration)}
           onTimeUpdate={event => setPlayhead(event.currentTarget.currentTime)}
           onEnded={playNextInQueue}
