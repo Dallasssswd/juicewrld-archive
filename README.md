@@ -13,6 +13,7 @@ A React music archive app for browsing, searching, and playing catalog data from
 - Favorites and playlists saved locally for guests
 - Optional Supabase accounts to sync favorites and playlists across devices
 - Synced lyrics from timestamped `.lrc` files you provide
+- Customizable home dashboard with local time, city weather, synced lyrics, and listening history
 
 ## Development
 
@@ -48,4 +49,18 @@ The first sign-in merges the current guest library with that account's cloud lib
 
 ## Synced lyrics
 
-Start a track, open the captions button in the player, and choose a timestamped `.lrc` file. Active lines follow playback, and selecting a line seeks to its timestamp. Imported lyric files are stored locally in the current browser and are not uploaded or synced to Supabase.
+Start a track, open **Customize** on Home or the captions button in the player, then choose **Find online** or select a timestamped `.lrc` file for the current song. Active lines follow playback, and selecting a line seeks to its timestamp. Imported and fetched lyric files are stored locally in the current browser and are not uploaded or synced to Supabase.
+
+Online lookup uses the official Musixmatch API through the Supabase Edge Function in [`supabase/functions/musixmatch-lyrics`](supabase/functions/musixmatch-lyrics). First confirm your Musixmatch developer account and plan permit timed-lyrics access. In Supabase, add `MUSIXMATCH_API_KEY` under **Edge Functions → Secrets**, then deploy the function from a terminal with the Supabase CLI linked to your project:
+
+```bash
+supabase functions deploy musixmatch-lyrics
+```
+
+Never put the Musixmatch key in a `VITE_` variable, the website, or GitHub Pages build secrets; those values are exposed to visitors. If the function is not configured, the plan does not allow timed lyrics, or no match is available, choose a local `.lrc` file instead.
+
+## Home dashboard
+
+The Home screen shows your device's local time, current playback, recent tracks, and (when enabled) synced lyrics. Use **Customize** to choose which widgets appear, switch between 12- and 24-hour time, and select an accent color. Preferences and recent tracks are saved in that browser.
+
+Weather is optional: enter a city in **Customize** to look up its current conditions through [Open-Meteo](https://open-meteo.com/). The app uses the city you enter rather than requesting browser location access. Weather and imported lyrics are not synced between devices.

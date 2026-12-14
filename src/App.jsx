@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  Captions, ChevronLeft, ChevronRight, Cloud, CloudOff, Disc3, ExternalLink,
-  FileUp, Heart, Headphones, Library, ListMusic, ListPlus, LoaderCircle, LogOut,
-  Music2, Pause, Play, Plus, Radio, Search, Shuffle, Sparkles, Trash2, UserRound,
-  Volume2, X,
+  Captions, ChevronLeft, ChevronRight, Cloud, CloudDrizzle, CloudFog, CloudLightning,
+  CloudOff, CloudRain, CloudSnow, Disc3, ExternalLink, FileUp, Heart, Headphones,
+  Home as HomeIcon, Library, ListMusic, ListPlus, LoaderCircle, LogOut, MapPin,
+  Music2, Pause, Play, Plus, Radio, RefreshCw, Search, Settings2, Shuffle, Sparkles,
+  Sun, Trash2, UserRound, Volume2, X,
 } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './supabase'
 import { findActiveLyric, parseLrc } from './lyrics'
@@ -18,6 +19,47 @@ async function api(path, options) {
 
 const categoryOptions = ['', 'released', 'unreleased', 'unsurfaced', 'recording_session']
 const emptyLibrary = { favorites: [], favoriteSongs: [], playlists: [] }
+const defaultHomePreferences = {
+  showWeather: true,
+  showLyrics: true,
+  showRecent: true,
+  timeFormat: '12h',
+  city: '',
+  accent: 'ember',
+}
+const homeAccents = {
+  ember: '#ff8b79',
+  violet: '#c4a1ff',
+  ocean: '#79c9d4',
+  lime: '#c4e879',
+}
+
+function readHomePreferences() {
+  try {
+    const stored = JSON.parse(localStorage.getItem('archive-home-preferences') || '{}')
+    const saved = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {}
+    return {
+      ...defaultHomePreferences,
+      ...saved,
+      accent: homeAccents[saved.accent] ? saved.accent : defaultHomePreferences.accent,
+      timeFormat: saved.timeFormat === '24h' ? '24h' : '12h',
+    }
+  } catch {
+    return defaultHomePreferences
+  }
+}
+
+function weatherDetails(code) {
+  if (code === 0) return { label: 'Clear sky', Icon: Sun }
+  if ([1, 2].includes(code)) return { label: 'Partly cloudy', Icon: Cloud }
+  if (code === 3) return { label: 'Overcast', Icon: Cloud }
+  if ([45, 48].includes(code)) return { label: 'Foggy', Icon: CloudFog }
+  if ([51, 53, 55, 56, 57].includes(code)) return { label: 'Drizzle', Icon: CloudDrizzle }
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return { label: 'Rain', Icon: CloudRain }
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return { label: 'Snow', Icon: CloudSnow }
+  if ([95, 96, 99].includes(code)) return { label: 'Thunderstorm', Icon: CloudLightning }
+  return { label: 'Current conditions', Icon: Cloud }
+}
 
 function readStoredArray(key) {
   try {
@@ -213,6 +255,15 @@ export default function App() {
   const [showSyncedLyrics, setShowSyncedLyrics] = useState(false)
   const [syncedLyrics, setSyncedLyrics] = useState(() => readStoredObject('archive-synced-lyrics'))
   const [lyricsImportError, setLyricsImportError] = useState('')
+  const [lyricsLookupStatus, setLyricsLookupStatus] = useState('idle')
+  const [activePage, setActivePage] = useState('home')
+  const [clock, setClock] = useState(() => new Date())
+  const [homePreferences, setHomePreferences] = useState(readHomePreferences)
+  const [showHomeSettings, setShowHomeSettings] = useState(false)
+  const [homeCityDraft, setHomeCityDraft] = useState('')
+  const [weather, setWeather] = useState({ status: 'idle' })
+  const [weatherRetry, setWeatherRetry] = useState(0)
+  const [recentTracks, setRecentTracks] = useState(() => readStoredArray('archive-recent-tracks'))
   const [activePlaylistId, setActivePlaylistId] = useState(null)
   const [showFavorites, setShowFavorites] = useState(false)
   const [playlistName, setPlaylistName] = useState('')
@@ -253,6 +304,8 @@ export default function App() {
   const featuredSong = current || songs[0]
   const currentLyrics = current ? syncedLyrics[String(current.id)] || [] : []
   const activeLyricIndex = findActiveLyric(currentLyrics, playhead)
+  const lyricWindowStart = Math.max(0, Math.min(activeLyricIndex < 0 ? 0 : activeLyricIndex - 1, currentLyrics.length - 4))
+  const homeLyricLines = currentLyrics.slice(lyricWindowStart, lyricWindowStart + 5)
 
   useEffect(() => {
     Promise.allSettled([api('/stats/'), api('/eras/')]).then(([statsRes, erasRes]) => {
@@ -260,6 +313,69 @@ export default function App() {
       if (erasRes.status === 'fulfilled') setEras(Array.isArray(erasRes.value) ? erasRes.value : erasRes.value.results || [])
     })
   }, [])
+
+  useEffect(() => {
+    const timer = setInterval(() => setClock(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
+    localStorage.setItem('archive-home-preferences', JSON.stringify(homePreferences))
+  }, [homePreferences])
+
+  useEffect(() => {
+    if (!current) return
+    if (recentTracks[0]?.id === current.id) return
+    const song = playlistSong(current)
+    const updated = [song, ...recentTracks.filter(track => track.id !== song.id)].slice(0, 8)
+    setRecentTracks(updated)
+    localStorage.setItem('archive-recent-tracks', JSON.stringify(updated))
+  }, [current, recentTracks])
+
+  useEffect(() => {
+    const city = homePreferences.city.trim()
+    if (!homePreferences.showWeather || !city) {
+      setWeather({ status: 'idle' })
+      return undefined
+    }
+
+    const controller = new AbortController()
+    setWeather({ status: 'loading' })
+    const query = new URLSearchParams({ name: city, count: '1', language: 'en', format: 'json' })
+    fetch(`https://geocoding-api.open-meteo.com/v1/search?${query}`, { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error(`Location search failed (${response.status}).`)
+        return response.json()
+      })
+      .then(data => {
+        const location = data.results?.[0]
+        if (!location) throw new Error(`No location found for "${city}".`)
+        const params = new URLSearchParams({
+          latitude: location.latitude,
+          longitude: location.longitude,
+          current: 'temperature_2m,weather_code',
+          timezone: 'auto',
+        })
+        return fetch(`https://api.open-meteo.com/v1/forecast?${params}`, { signal: controller.signal })
+          .then(response => {
+            if (!response.ok) throw new Error(`Weather request failed (${response.status}).`)
+            return response.json()
+          })
+          .then(data => {
+            if (!data.current) throw new Error('Weather data is unavailable for that location.')
+            setWeather({
+              status: 'ready',
+              city: [location.name, location.admin1].filter(Boolean).join(', '),
+              temperature: Math.round(data.current.temperature_2m),
+              code: data.current.weather_code,
+            })
+          })
+      })
+      .catch(weatherError => {
+        if (weatherError.name !== 'AbortError') setWeather({ status: 'error', message: weatherError.message })
+      })
+    return () => controller.abort()
+  }, [homePreferences.city, homePreferences.showWeather, weatherRetry])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -538,6 +654,7 @@ export default function App() {
       songs: pendingSong ? [playlistSong(pendingSong)] : [],
     }
     setPlaylists(lists => [...lists, playlist])
+    setActivePage('discover')
     setActivePlaylistId(playlist.id)
     setPlaylistName('')
     setShowCreatePlaylist(false)
@@ -574,6 +691,36 @@ export default function App() {
       setLyricsImportError('')
     } catch (importError) {
       setLyricsImportError(`Could not read that lyrics file: ${importError.message}`)
+    }
+  }
+
+  async function findOnlineLyrics() {
+    if (!current) return
+    setLyricsImportError('')
+    if (!supabase) {
+      setLyricsImportError('Online lyric lookup is not configured. You can still choose a local .lrc file.')
+      return
+    }
+
+    setLyricsLookupStatus('loading')
+    try {
+      const { data, error: lookupError } = await supabase.functions.invoke('musixmatch-lyrics', {
+        body: {
+          title: current.name,
+          artist: current.credited_artists || current.era?.name || '',
+          duration: duration || undefined,
+        },
+      })
+      if (lookupError) throw lookupError
+      if (data?.error) throw new Error(data.error)
+      const parsed = parseLrc(data?.lrc || '')
+      if (!parsed.length) throw new Error('No timed lyrics were returned for this track.')
+      setSyncedLyrics(lyrics => ({ ...lyrics, [String(current.id)]: parsed }))
+      setLyricsImportError('')
+    } catch (lookupError) {
+      setLyricsImportError(`Online lookup failed: ${lookupError.message}. You can choose a local .lrc file instead.`)
+    } finally {
+      setLyricsLookupStatus('idle')
     }
   }
 
@@ -649,15 +796,17 @@ export default function App() {
           : cloudStatus === 'loading'
             ? 'LOADING'
             : 'SYNC ISSUE'
+  const WeatherIcon = weather.status === 'ready' ? weatherDetails(weather.code).Icon : Cloud
 
   return (
     <div className="app">
       <aside className="sidebar">
         <div className="brand"><Disc3 /> <span>JUICE WRLD</span></div>
         <nav>
-          <button className={!activePlaylist && !showFavorites ? 'nav-active' : ''} onClick={() => { setActivePlaylistId(null); setShowFavorites(false) }}><Library size={18}/> Discover</button>
-          <button onClick={randomRadio} disabled={radioLoading}><Radio size={18}/> {radioLoading ? 'Tuning in...' : 'Radio'}</button>
-          <button className={showFavorites ? 'nav-active' : ''} onClick={() => { setActivePlaylistId(null); setShowFavorites(true) }}><Heart size={18}/> Favorites <b>{favorites.length}</b></button>
+          <button className={activePage === 'home' ? 'nav-active' : ''} onClick={() => setActivePage('home')}><HomeIcon size={18}/> Home</button>
+          <button className={activePage === 'discover' && !activePlaylist && !showFavorites ? 'nav-active' : ''} onClick={() => { setActivePage('discover'); setActivePlaylistId(null); setShowFavorites(false) }}><Library size={18}/> Discover</button>
+          <button onClick={() => { setActivePage('discover'); void randomRadio() }} disabled={radioLoading}><Radio size={18}/> {radioLoading ? 'Tuning in...' : 'Radio'}</button>
+          <button className={showFavorites ? 'nav-active' : ''} onClick={() => { setActivePage('discover'); setActivePlaylistId(null); setShowFavorites(true) }}><Heart size={18}/> Favorites <b>{favorites.length}</b></button>
         </nav>
         <div className="playlist-library">
           <div className="playlist-library-heading">
@@ -668,7 +817,7 @@ export default function App() {
             <button
               className={activePlaylistId === list.id ? 'playlist-link active' : 'playlist-link'}
               key={list.id}
-              onClick={() => { setActivePlaylistId(list.id); setShowFavorites(false) }}
+              onClick={() => { setActivePage('discover'); setActivePlaylistId(list.id); setShowFavorites(false) }}
             >
               <ListMusic size={16}/>
               <span>{list.name}</span>
@@ -699,9 +848,106 @@ export default function App() {
             <button className="radio-button" onClick={randomRadio} disabled={radioLoading}>
               <Shuffle size={16}/> {radioLoading ? 'Tuning in...' : 'Play something random'}
             </button>
+            {activePage === 'home' && <button className="home-customize-button" onClick={() => {
+              setHomeCityDraft(homePreferences.city)
+              setShowHomeSettings(true)
+            }}><Settings2 size={15}/> Customize</button>}
           </div>
         </header>
 
+        {activePage === 'home' ? <section
+          className="home-dashboard"
+          style={{ '--home-accent': homeAccents[homePreferences.accent] }}
+        >
+          <div className="home-welcome">
+            <div>
+              <span className="home-eyebrow">YOUR ARCHIVE, YOUR MOMENT</span>
+              <h1>{clock.getHours() < 12 ? 'Good morning' : clock.getHours() < 18 ? 'Good afternoon' : 'Good evening'}.</h1>
+              <p>{clock.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+            </div>
+            <div className="home-clock" aria-label="Local time">
+              {clock.toLocaleTimeString(undefined, {
+                hour: 'numeric',
+                minute: '2-digit',
+                hourCycle: homePreferences.timeFormat === '12h' ? 'h12' : 'h23',
+              })}
+            </div>
+          </div>
+          <div className="home-widget-grid">
+            <article className="home-widget home-now-playing">
+              <div className="home-widget-heading"><span>NOW PLAYING</span><Headphones size={16}/></div>
+              {current ? <div className="home-current-track">
+                <div className="home-current-art"><CoverArt song={current}/></div>
+                <div className="home-current-copy">
+                  <strong>{current.name}</strong>
+                  <span>{current.credited_artists || current.era?.name || 'Juice WRLD'}</span>
+                  <div className="home-playback-progress">
+                    <span style={{ width: duration ? `${Math.min(100, (playhead / duration) * 100)}%` : '0%' }}/>
+                  </div>
+                </div>
+                <button aria-label={playing ? 'Pause current song' : 'Play current song'} onClick={() => setPlaying(value => !value)}>
+                  {playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}
+                </button>
+              </div> : <div className="home-widget-empty">
+                <p>Pick up where the music takes you.</p>
+                <button onClick={() => setActivePage('discover')}><Library size={14}/> Explore songs</button>
+              </div>}
+            </article>
+
+            {homePreferences.showWeather && <article className="home-widget home-weather">
+              <div className="home-widget-heading"><span>WEATHER</span><MapPin size={15}/></div>
+              {weather.status === 'ready' ? <div className="home-weather-content">
+                <WeatherIcon size={35}/>
+                <div><strong>{weather.temperature}°</strong><span>{weatherDetails(weather.code).label}</span></div>
+                <small>{weather.city}</small>
+              </div> : weather.status === 'loading' ? <div className="home-weather-message"><LoaderCircle className="spin" size={18}/> Getting the forecast...</div>
+                : weather.status === 'error' ? <div className="home-weather-message home-weather-error">
+                  <span>{weather.message}</span>
+                  <button onClick={() => setWeatherRetry(value => value + 1)}><RefreshCw size={13}/> Retry</button>
+                </div> : <div className="home-weather-message">
+                  <span>Add a city to see its local weather.</span>
+                  <button onClick={() => { setHomeCityDraft(homePreferences.city); setShowHomeSettings(true) }}><Settings2 size={13}/> Set location</button>
+                </div>}
+            </article>}
+
+            {homePreferences.showLyrics && <article className="home-widget home-lyrics">
+              <div className="home-widget-heading"><span>LYRICS IN SYNC</span><Captions size={17}/></div>
+              {current && currentLyrics.length ? <>
+                <div className="home-lyric-lines">
+                  {homeLyricLines.map((line, index) => {
+                    const lineIndex = lyricWindowStart + index
+                    return <button
+                      key={`${line.time}-${lineIndex}`}
+                      className={lineIndex === activeLyricIndex ? 'home-lyric-line active' : 'home-lyric-line'}
+                      onClick={() => {
+                        if (audioRef.current) audioRef.current.currentTime = line.time
+                        setPlayhead(line.time)
+                      }}
+                    >{line.text}</button>
+                  })}
+                </div>
+                <span className="home-lyrics-song">{current.name} · click a line to jump to it</span>
+              </> : <div className="home-widget-empty">
+                <p>{current ? 'Add your timed lyric file to follow along.' : 'Lyrics will follow your current track here.'}</p>
+                {current && <button onClick={() => lyricsFileRef.current?.click()}><FileUp size={14}/> Add .LRC lyrics</button>}
+              </div>}
+              {lyricsImportError && <p className="lyrics-import-error">{lyricsImportError}</p>}
+            </article>}
+
+            {homePreferences.showRecent && <article className="home-widget home-recent">
+              <div className="home-widget-heading"><span>RECENTLY PLAYED</span><Disc3 size={16}/></div>
+              {recentTracks.length ? <div className="home-recent-list">
+                {recentTracks.slice(0, 4).map(song => (
+                  <button key={song.id} onClick={() => togglePlay(song, recentTracks)}>
+                    <span className="home-recent-art"><CoverArt song={song}/></span>
+                    <span className="home-recent-copy"><strong>{song.name}</strong><small>{song.credited_artists || song.era?.name || 'Juice WRLD'}</small></span>
+                    <Play size={14} fill="currentColor"/>
+                  </button>
+                ))}
+              </div> : <div className="home-widget-empty"><p>Your listening history will appear here.</p></div>}
+            </article>}
+          </div>
+        </section> : <>
         {!activePlaylist && !showFavorites && <section className="hero">
           <div className="hero-copy">
             <div className="hero-label"><Sparkles size={14}/> THE ARCHIVE, REIMAGINED</div>
@@ -831,7 +1077,97 @@ export default function App() {
             </div>}
           </>
         )}
+        </>}
+        <input
+          ref={lyricsFileRef}
+          className="lyrics-file-input"
+          type="file"
+          accept=".lrc,text/plain"
+          onChange={importSyncedLyrics}
+        />
       </main>
+
+      {showHomeSettings && <div className="modal-backdrop" onClick={() => setShowHomeSettings(false)}>
+        <section className="home-settings-modal" onClick={event => event.stopPropagation()}>
+          <button className="modal-close" aria-label="Close customization" onClick={() => setShowHomeSettings(false)}><X/></button>
+          <div className="home-settings-icon"><Settings2 size={20}/></div>
+          <p className="eyebrow">MAKE IT YOURS</p>
+          <h2>Customize your home</h2>
+          <p className="home-settings-description">Choose what shows on your dashboard. These settings are saved on this device.</p>
+          <div className="home-settings-toggles">
+            {[
+              ['showWeather', 'Weather widget'],
+              ['showLyrics', 'Synced lyrics widget'],
+              ['showRecent', 'Recently played widget'],
+            ].map(([key, label]) => <label key={key}>
+              <span>{label}</span>
+              <input
+                type="checkbox"
+                checked={homePreferences[key]}
+                onChange={event => setHomePreferences(preferences => ({ ...preferences, [key]: event.target.checked }))}
+              />
+            </label>)}
+          </div>
+          <label className="home-setting-label" htmlFor="home-time-format">Clock format</label>
+          <select
+            id="home-time-format"
+            className="home-setting-select"
+            value={homePreferences.timeFormat}
+            onChange={event => setHomePreferences(preferences => ({ ...preferences, timeFormat: event.target.value }))}
+          >
+            <option value="12h">12-hour</option>
+            <option value="24h">24-hour</option>
+          </select>
+          <label className="home-setting-label" htmlFor="home-city">Weather city</label>
+          <form className="home-city-form" onSubmit={event => {
+            event.preventDefault()
+            setHomePreferences(preferences => ({ ...preferences, city: homeCityDraft.trim() }))
+          }}>
+            <input id="home-city" value={homeCityDraft} maxLength={80} onChange={event => setHomeCityDraft(event.target.value)} placeholder="e.g. Chicago" />
+            <button type="submit"><MapPin size={14}/> Set city</button>
+          </form>
+          <span className="home-setting-note">Weather uses the city you enter; no precise location is collected.</span>
+          <span className="home-setting-label">Lyrics for the current song</span>
+          {current ? <>
+            <span className="home-setting-note home-lyrics-file-status">
+              {syncedLyrics[String(current.id)]?.length
+                ? `Timed lyrics saved for “${current.name}” on this device.`
+                : `Choose a timed .lrc file for “${current.name}”.`}
+            </span>
+            <div className="home-lyrics-file-actions">
+              <button type="button" onClick={findOnlineLyrics} disabled={lyricsLookupStatus === 'loading'}>
+                {lyricsLookupStatus === 'loading' ? <LoaderCircle className="spin" size={14}/> : <Search size={14}/>}
+                {lyricsLookupStatus === 'loading' ? 'Searching...' : 'Find online'}
+              </button>
+              <button type="button" onClick={() => lyricsFileRef.current?.click()}><FileUp size={14}/> Choose .LRC file</button>
+              {syncedLyrics[String(current.id)]?.length > 0 && <button
+                type="button"
+                className="home-lyrics-remove"
+                onClick={() => {
+                  setSyncedLyrics(files => {
+                    const updated = { ...files }
+                    delete updated[String(current.id)]
+                    return updated
+                  })
+                  setLyricsImportError('')
+                }}
+              ><Trash2 size={14}/> Remove</button>}
+            </div>
+            {lyricsImportError && <p className="lyrics-import-error">{lyricsImportError}</p>}
+          </> : <span className="home-setting-note">Start a song first, then choose its matching timed .LRC file.</span>}
+          <span className="home-setting-label">Home accent</span>
+          <div className="home-accent-options">
+            {Object.entries(homeAccents).map(([name, color]) => <button
+              key={name}
+              className={homePreferences.accent === name ? 'selected' : ''}
+              style={{ '--swatch': color }}
+              aria-label={`${name} accent`}
+              aria-pressed={homePreferences.accent === name}
+              onClick={() => setHomePreferences(preferences => ({ ...preferences, accent: name }))}
+            />)}
+          </div>
+        </section>
+      </div>}
 
       {showAuth && <div className="modal-backdrop" onClick={() => { setShowAuth(false); setAuthPassword('') }}>
         <section className="account-modal" onClick={event => event.stopPropagation()}>
@@ -917,13 +1253,10 @@ export default function App() {
             <div><span>NOW PLAYING</span><strong>{current.name}</strong></div>
           </div>
           <div className="synced-lyrics-actions">
-            <input
-              ref={lyricsFileRef}
-              className="lyrics-file-input"
-              type="file"
-              accept=".lrc,text/plain"
-              onChange={importSyncedLyrics}
-            />
+            <button className="lyrics-import" onClick={findOnlineLyrics} disabled={lyricsLookupStatus === 'loading'}>
+              {lyricsLookupStatus === 'loading' ? <LoaderCircle className="spin" size={15}/> : <Search size={15}/>}
+              {lyricsLookupStatus === 'loading' ? 'Searching...' : 'Find lyrics'}
+            </button>
             <button className="lyrics-import" onClick={() => lyricsFileRef.current?.click()}>
               <FileUp size={15}/> Add .LRC
             </button>
