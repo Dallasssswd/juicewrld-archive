@@ -23,6 +23,9 @@ const defaultHomePreferences = {
   showWeather: true,
   showLyrics: true,
   showRecent: true,
+  visualizer: 'bars',
+  edgeLight: true,
+  lyricStyle: 'cinematic',
   timeFormat: '12h',
   city: '',
   accent: 'ember',
@@ -43,6 +46,13 @@ function readHomePreferences() {
       ...saved,
       accent: homeAccents[saved.accent] ? saved.accent : defaultHomePreferences.accent,
       timeFormat: saved.timeFormat === '24h' ? '24h' : '12h',
+      visualizer: ['off', 'bars', 'orbit', 'embers'].includes(saved.visualizer)
+        ? saved.visualizer
+        : defaultHomePreferences.visualizer,
+      edgeLight: typeof saved.edgeLight === 'boolean' ? saved.edgeLight : defaultHomePreferences.edgeLight,
+      lyricStyle: ['cinematic', 'classic', 'mono', 'karaoke'].includes(saved.lyricStyle)
+        ? saved.lyricStyle
+        : defaultHomePreferences.lyricStyle,
     }
   } catch {
     return defaultHomePreferences
@@ -872,9 +882,33 @@ export default function App() {
         </header>
 
         {activePage === 'home' ? <section
-          className="home-dashboard"
+          className={`home-dashboard${homePreferences.edgeLight ? ' home-edge-light' : ''}${playing ? ' home-audio-playing' : ''}`}
           style={{ '--home-accent': homeAccents[homePreferences.accent] }}
         >
+          <div className={`home-visualizer home-visualizer-${homePreferences.visualizer}`} aria-hidden="true">
+            {homePreferences.visualizer === 'bars' && Array.from({ length: 44 }, (_, index) => (
+              <span
+                key={index}
+                style={{
+                  '--bar-index': index,
+                  '--bar-height': `${18 + ((index * 17) % 47)}%`,
+                  '--bar-delay': `${(index % 9) * -0.13}s`,
+                }}
+              />
+            ))}
+            {homePreferences.visualizer === 'orbit' && <><span/><span/><span/></>}
+            {homePreferences.visualizer === 'embers' && Array.from({ length: 16 }, (_, index) => (
+              <span
+                key={index}
+                style={{
+                  '--ember-index': index,
+                  '--ember-left': `${index * 6.25}%`,
+                  '--ember-bottom': `${(index * 23) % 35}%`,
+                  '--ember-delay': `${(index % 7) * -0.8}s`,
+                }}
+              />
+            ))}
+          </div>
           <div className="home-welcome">
             <div>
               <span className="home-eyebrow">YOUR ARCHIVE, YOUR MOMENT</span>
@@ -928,7 +962,7 @@ export default function App() {
                 </div>}
             </article>}
 
-            {homePreferences.showLyrics && <article className="home-widget home-lyrics">
+            {homePreferences.showLyrics && <article className={`home-widget home-lyrics home-lyrics-${homePreferences.lyricStyle}`}>
               <div className="home-widget-heading"><span>LYRICS IN SYNC</span><Captions size={17}/></div>
               {current && currentLyrics.length ? <>
                 <div className="home-lyric-lines">
@@ -1145,6 +1179,39 @@ export default function App() {
             <button type="submit"><MapPin size={14}/> Set city</button>
           </form>
           <span className="home-setting-note">Weather uses the city you enter; no precise location is collected.</span>
+          <label className="home-setting-label" htmlFor="home-visualizer">Home background visualizer</label>
+          <select
+            id="home-visualizer"
+            className="home-setting-select"
+            value={homePreferences.visualizer}
+            onChange={event => setHomePreferences(preferences => ({ ...preferences, visualizer: event.target.value }))}
+          >
+            <option value="bars">Soft spectrum bars</option>
+            <option value="orbit">Vinyl orbit</option>
+            <option value="embers">Floating embers</option>
+            <option value="off">Off</option>
+          </select>
+          <label className="home-settings-inline-toggle">
+            <span>Accent edge lighting</span>
+            <input
+              type="checkbox"
+              checked={homePreferences.edgeLight}
+              onChange={event => setHomePreferences(preferences => ({ ...preferences, edgeLight: event.target.checked }))}
+            />
+          </label>
+          <label className="home-setting-label" htmlFor="home-lyric-style">Lyrics appearance</label>
+          <select
+            id="home-lyric-style"
+            className="home-setting-select"
+            value={homePreferences.lyricStyle}
+            onChange={event => setHomePreferences(preferences => ({ ...preferences, lyricStyle: event.target.value }))}
+          >
+            <option value="cinematic">Cinematic · large serif</option>
+            <option value="classic">Classic · clean sans-serif</option>
+            <option value="mono">Studio · monospaced</option>
+            <option value="karaoke">Karaoke · centered highlight</option>
+          </select>
+          <span className="home-setting-note">Your own font files can be added later; these presets use built-in system fonts.</span>
           <span className="home-setting-label">Lyrics for the current song</span>
           {current ? <>
             <span className="home-setting-note home-lyrics-file-status">

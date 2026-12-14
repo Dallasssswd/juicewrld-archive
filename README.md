@@ -62,6 +62,6 @@ Never put the Musixmatch key in a `VITE_` variable, the website, or GitHub Pages
 
 ## Home dashboard
 
-The Home screen shows your device's local time, current playback, recent tracks, and (when enabled) synced lyrics. Use **Customize** to choose which widgets appear, switch between 12- and 24-hour time, and select an accent color. Preferences and recent tracks are saved in that browser.
+The Home screen shows your device's local time, current playback, recent tracks, and (when enabled) synced lyrics. Use **Customize** to choose which widgets appear, switch between 12- and 24-hour time, select an accent color, choose an animated background visualizer, and enable edge lighting. Lyric appearance has cinematic, classic, monospaced, and karaoke presets. Preferences and recent tracks are saved in that browser; custom font uploads can be added later.
 
 Weather is optional: enter a city in **Customize** to look up its current conditions through [Open-Meteo](https://open-meteo.com/). The app uses the city you enter rather than requesting browser location access. Weather and imported lyrics are not synced between devices.
