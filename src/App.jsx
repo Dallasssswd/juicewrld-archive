@@ -825,7 +825,7 @@ export default function App() {
   const WeatherIcon = weather.status === 'ready' ? weatherDetails(weather.code).Icon : Cloud
 
   return (
-    <div className="app">
+    <div className={`app${activePage === 'home' ? ' app-home' : ''}`}>
       <aside className="sidebar">
         <div className="brand"><Disc3 /> <span>JUICE WRLD</span></div>
         <nav>
@@ -910,11 +910,6 @@ export default function App() {
             ))}
           </div>
           <div className="home-welcome">
-            <div>
-              <span className="home-eyebrow">YOUR ARCHIVE, YOUR MOMENT</span>
-              <h1>{clock.getHours() < 12 ? 'Good morning' : clock.getHours() < 18 ? 'Good afternoon' : 'Good evening'}.</h1>
-              <p>{clock.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
-            </div>
             <div className="home-clock" aria-label="Local time">
               {clock.toLocaleTimeString(undefined, {
                 hour: 'numeric',
@@ -922,11 +917,16 @@ export default function App() {
                 hourCycle: homePreferences.timeFormat === '12h' ? 'h12' : 'h23',
               })}
             </div>
+            <div className="home-date">
+              <span className="home-eyebrow">YOUR ARCHIVE · YOUR MOMENT</span>
+              <p>{clock.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</p>
+            </div>
           </div>
           <div className="home-widget-grid">
             <article className="home-widget home-now-playing">
               <div className="home-widget-heading"><span>NOW PLAYING</span><Headphones size={16}/></div>
               {current ? <div className="home-current-track">
+                <span className="home-feature-vinyl" aria-hidden="true"><span><CoverArt song={current}/></span></span>
                 <button className="home-current-open" onClick={() => setSelected(current)} aria-label={`View details for ${current.name}`}>
                   <span className="home-current-art"><CoverArt song={current}/></span>
                   <span className="home-current-copy">
@@ -999,6 +999,28 @@ export default function App() {
               </div> : <div className="home-widget-empty"><p>Your listening history will appear here.</p></div>}
             </article>}
           </div>
+          <nav className="home-dock" aria-label="Quick navigation">
+            <button className="home-dock-active" aria-label="Home" title="Home" onClick={() => setActivePage('home')}><HomeIcon size={17}/></button>
+            <button aria-label="Discover" title="Discover" onClick={() => {
+              setActivePage('discover')
+              setActivePlaylistId(null)
+              setShowFavorites(false)
+            }}><Search size={17}/></button>
+            <button aria-label="Favorites" title="Favorites" onClick={() => {
+              setActivePage('discover')
+              setActivePlaylistId(null)
+              setShowFavorites(true)
+            }}><Heart size={17}/></button>
+            <button aria-label="Toggle synced lyrics" title="Synced lyrics" onClick={() => {
+              if (current) {
+                setLyricsImportError('')
+                setShowSyncedLyrics(value => !value)
+              } else {
+                setActivePage('discover')
+              }
+            }}><Captions size={18}/></button>
+            <button aria-label="Create playlist" title="Create playlist" onClick={() => setShowCreatePlaylist(true)}><ListMusic size={17}/></button>
+          </nav>
         </section> : <>
         {!activePlaylist && !showFavorites && <section className="hero">
           <div className="hero-copy">

@@ -1048,3 +1048,366 @@ main {
   .home-current-art { width: 58px; height: 58px; }
   .home-settings-modal { padding: 25px 20px; }
 }
+
+.app-home main {
+  position: relative;
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  margin-left: 0;
+  padding: 0 0 88px;
+}
+.app-home .sidebar { display: none; }
+.app-home .page-header {
+  position: absolute;
+  z-index: 5;
+  top: 16px;
+  right: 30px;
+  left: 30px;
+  min-height: 0;
+  justify-content: flex-end;
+  margin: 0;
+}
+.app-home .page-kicker { display: none; }
+.app-home .header-actions {
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 999px;
+  background: rgba(15,14,16,.48);
+  box-shadow: 0 8px 30px rgba(0,0,0,.24);
+  backdrop-filter: blur(14px);
+}
+.app-home .sync-indicator { padding: 0 8px; }
+.app-home .account-button,
+.app-home .page-header .radio-button,
+.app-home .home-customize-button {
+  min-height: 34px;
+  justify-content: center;
+  padding: 0 10px;
+  border-color: transparent;
+  border-radius: 999px;
+  background: transparent;
+}
+.app-home .account-button:hover,
+.app-home .page-header .radio-button:hover,
+.app-home .home-customize-button:hover { border-color: rgba(255,255,255,.1); background: rgba(255,255,255,.08); }
+.app-home .page-header .radio-button { font-size: 0; }
+.app-home .page-header .radio-button svg { width: 17px; height: 17px; }
+.app-home .home-customize-button { color: #c9c4c3; }
+.app-home .home-dashboard {
+  width: 100%;
+  height: max(680px,100vh);
+  min-height: max(680px,100vh);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background:
+    radial-gradient(ellipse at 2% 48%,rgba(180,63,93,.25),transparent 34%),
+    radial-gradient(ellipse at 100% 62%,rgba(255,102,72,.19),transparent 33%),
+    radial-gradient(ellipse at 79% 4%,rgba(174,151,72,.16),transparent 27%),
+    radial-gradient(ellipse at 48% 58%,rgba(63,29,53,.28),transparent 28%),
+    radial-gradient(1px 1px at 11% 13%,rgba(255,255,255,.92) 45%,transparent 100%),
+    radial-gradient(1.5px 1.5px at 21% 36%,rgba(255,236,224,.8) 45%,transparent 100%),
+    radial-gradient(1px 1px at 32% 18%,rgba(255,255,255,.75) 45%,transparent 100%),
+    radial-gradient(1px 1px at 42% 72%,rgba(255,255,255,.68) 45%,transparent 100%),
+    radial-gradient(1px 1px at 59% 21%,rgba(255,255,255,.8) 45%,transparent 100%),
+    radial-gradient(1.5px 1.5px at 72% 45%,rgba(255,239,220,.72) 45%,transparent 100%),
+    radial-gradient(1px 1px at 86% 30%,rgba(255,255,255,.8) 45%,transparent 100%),
+    radial-gradient(1px 1px at 95% 84%,rgba(255,255,255,.78) 45%,transparent 100%),
+    radial-gradient(ellipse at 50% 46%,#141116 0%,#08090b 57%,#050708 100%);
+  background-size: auto,auto,auto,auto,97px 83px,173px 139px,131px 107px,191px 157px,149px 113px,211px 167px,157px 131px,181px 149px,auto;
+}
+.app-home .home-dashboard::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 48%,transparent 0 15%,rgba(173,105,162,.16) 15.3%,transparent 16.8%),
+    radial-gradient(ellipse at 50% 48%,transparent 0 18%,rgba(190,124,170,.08) 18.4%,transparent 20%),
+    linear-gradient(110deg,transparent 35%,rgba(255,255,255,.018) 50%,transparent 67%);
+  content: "";
+  pointer-events: none;
+}
+.app-home .home-dashboard::after {
+  z-index: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset 0 0 50px color-mix(in srgb,var(--home-accent),transparent 92%);
+}
+.app-home .home-visualizer { z-index: 0; opacity: .14; }
+.app-home .home-visualizer-bars { mask-image: linear-gradient(transparent 5%,black 90%); }
+.app-home .home-welcome {
+  position: absolute;
+  z-index: 1;
+  top: 8%;
+  left: 50%;
+  display: flex;
+  width: min(680px,90%);
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  margin: 0;
+  transform: translateX(-50%);
+  text-align: center;
+}
+.app-home .home-clock {
+  color: rgba(216,218,226,.31);
+  font-family: 'Arial Narrow',Impact,sans-serif;
+  font-size: clamp(104px,14vw,194px);
+  font-stretch: condensed;
+  font-weight: 300;
+  letter-spacing: -.09em;
+  line-height: .78;
+  text-shadow: 0 0 35px rgba(255,255,255,.035);
+}
+.app-home .home-date { order: -1; margin-bottom: 12px; }
+.app-home .home-eyebrow { color: #d3ccca; font-size: 10px; font-weight: 500; letter-spacing: .03em; }
+.app-home .home-date p { margin: 0; color: #d3ccca; font-size: 11px; }
+.app-home .home-widget-grid {
+  position: absolute;
+  z-index: 1;
+  top: 53%;
+  left: 50%;
+  display: grid;
+  width: min(930px,calc(100% - 70px));
+  grid-template-areas:
+    "now lyrics"
+    "now weather"
+    "now recent";
+  grid-template-columns: minmax(205px,270px) minmax(0,440px);
+  grid-template-rows: minmax(285px,auto) auto auto;
+  align-items: center;
+  gap: 8px 56px;
+  transform: translate(-50%,-50%);
+}
+.app-home .home-widget {
+  min-height: 0;
+  padding: 13px 15px;
+  border-color: rgba(255,255,255,.085);
+  border-radius: 13px;
+  background: linear-gradient(145deg,rgba(30,27,30,.53),rgba(15,15,18,.48));
+  box-shadow: 0 15px 40px rgba(0,0,0,.13);
+  backdrop-filter: blur(5px);
+}
+.app-home .home-widget-heading { display: none; }
+.app-home .home-now-playing {
+  position: relative;
+  grid-area: now;
+  align-self: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.app-home .home-current-track {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.home-feature-vinyl {
+  position: absolute;
+  z-index: 0;
+  top: 39px;
+  left: 50%;
+  display: grid;
+  width: 205px;
+  aspect-ratio: 1;
+  place-items: center;
+  transform: translateX(-26%);
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle,#111 0 2px,#292529 3px 4px,#141216 5px 7px);
+  box-shadow: 0 12px 35px rgba(0,0,0,.55),0 0 32px rgba(210,119,178,.15);
+  animation: record-spin 9s linear infinite;
+}
+.home-feature-vinyl > span { display: grid; width: 30%; aspect-ratio: 1; place-items: center; overflow: hidden; border: 4px solid #141316; border-radius: 50%; background: #352a31; }
+.home-feature-vinyl img { width: 100%; height: 100%; object-fit: cover; }
+.home-feature-vinyl svg { width: 21px; color: #c6a9ae; }
+.app-home .home-current-open {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 170px;
+  justify-items: center;
+  gap: 10px;
+  padding: 8px 8px 10px;
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 14px;
+  background: linear-gradient(155deg,rgba(69,54,51,.93),rgba(30,26,28,.97));
+  box-shadow: 0 12px 30px rgba(0,0,0,.48);
+  transform: rotate(-2.2deg);
+  transition: transform .25s ease,box-shadow .25s ease;
+}
+.app-home .home-current-open:hover { transform: rotate(0) translateY(-4px); box-shadow: 0 17px 36px rgba(0,0,0,.56); }
+.app-home .home-current-art { width: 152px; height: 152px; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.app-home .home-current-copy { justify-items: center; gap: 4px; width: 100%; text-align: center; }
+.app-home .home-current-copy strong { max-width: 100%; font-size: 11px; }
+.app-home .home-current-copy > span:not(.home-playback-progress) { max-width: 100%; font-size: 9px; }
+.app-home .home-playback-progress { width: 100%; margin-top: 4px; }
+.app-home .home-current-track > button:last-child {
+  z-index: 2;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  margin-top: 1px;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.24);
+  border-radius: 50%;
+  color: #f9f1ef;
+  background: rgba(16,15,18,.62);
+}
+.app-home .home-lyrics {
+  grid-area: lyrics;
+  display: flex;
+  min-height: 285px;
+  flex-direction: column;
+  justify-content: center;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.app-home .home-lyric-lines { gap: 5px; margin: 0; }
+.app-home .home-lyric-line {
+  overflow: visible;
+  padding: 2px 0;
+  color: rgba(233,224,225,.28);
+  font-size: clamp(16px,2vw,24px);
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: clip;
+  white-space: normal;
+  transition: color .25s ease,transform .25s ease,text-shadow .25s ease;
+}
+.app-home .home-lyric-line.active {
+  color: var(--home-accent);
+  font-family: Inter,ui-sans-serif,system-ui,sans-serif;
+  font-size: clamp(32px,4vw,48px);
+  font-style: italic;
+  font-weight: 750;
+  letter-spacing: -.04em;
+  line-height: 1.08;
+  text-shadow: 0 0 28px color-mix(in srgb,var(--home-accent),transparent 65%);
+  transform: translateX(7px);
+}
+.app-home .home-lyrics-cinematic .home-lyric-line.active { font-family: Georgia,'Times New Roman',serif; }
+.app-home .home-lyrics-mono .home-lyric-line.active { font-family: 'SFMono-Regular',Consolas,monospace; font-size: clamp(21px,3vw,34px); }
+.app-home .home-lyrics-karaoke .home-lyric-line.active { padding: 3px 10px; border-radius: 7px; color: #1c1110; background: var(--home-accent); text-shadow: none; transform: none; }
+.app-home .home-lyrics-song { margin-top: 14px; color: rgba(228,219,218,.44); font-size: 9px; }
+.app-home .home-lyrics .home-widget-empty { align-content: center; justify-items: center; margin: 0; text-align: center; }
+.app-home .home-lyrics .home-widget-empty p { max-width: 330px; color: rgba(232,222,224,.48); font-size: 15px; }
+.app-home .home-lyrics .home-widget-empty button { margin-top: 5px; }
+.app-home .home-weather { grid-area: weather; }
+.app-home .home-weather-content,.app-home .home-weather-message { margin: 0; }
+.app-home .home-weather-content > svg { width: 22px; height: 22px; }
+.app-home .home-weather-content strong { font-size: 22px; }
+.app-home .home-weather-content small { font-size: 9px; }
+.app-home .home-weather-message { justify-content: flex-start; font-size: 9px; }
+.app-home .home-weather-message button { margin-left: auto; }
+.app-home .home-recent { grid-area: recent; padding: 6px 10px; }
+.app-home .home-recent-list { display: flex; gap: 8px; margin: 0; }
+.app-home .home-recent-list > button { flex: 1; min-width: 0; padding: 4px; }
+.app-home .home-recent-art { width: 28px; height: 28px; }
+.app-home .home-recent-copy strong { font-size: 9px; }
+.app-home .home-recent-copy small { font-size: 8px; }
+.app-home .home-recent-list > button > svg { width: 12px; }
+.app-home .home-recent > .home-widget-empty { margin: 0; }
+.app-home .home-recent > .home-widget-empty p { font-size: 9px; }
+.app-home .home-dock {
+  position: absolute;
+  z-index: 4;
+  bottom: 104px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 999px;
+  background: rgba(17,17,20,.62);
+  box-shadow: 0 8px 28px rgba(0,0,0,.3);
+  backdrop-filter: blur(16px);
+}
+.app-home .home-dock button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: #aaa5a5;
+  background: transparent;
+  transition: color .18s ease,background .18s ease,transform .18s ease;
+}
+.app-home .home-dock button:hover { transform: translateY(-2px); color: #fff; background: rgba(255,255,255,.1); }
+.app-home .home-dock .home-dock-active { color: var(--home-accent); background: rgba(255,255,255,.09); }
+.app-home .player { left: 0; }
+
+@media (max-width: 820px) {
+  .app-home main { padding: 0 0 76px; }
+  .app-home .home-dashboard { height: max(760px,100svh); min-height: max(760px,100svh); }
+  .app-home .page-header { top: 12px; right: 14px; left: 14px; }
+  .app-home .home-welcome { top: 9%; }
+  .app-home .home-widget-grid {
+    top: 38%;
+    width: min(620px,calc(100% - 32px));
+    grid-template-areas: "now" "lyrics" "weather" "recent";
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: auto minmax(155px,auto) auto auto;
+    gap: 4px;
+    transform: translateX(-50%);
+  }
+  .app-home .home-now-playing { justify-self: center; }
+  .app-home .home-current-track { transform: scale(.85); transform-origin: center bottom; }
+  .app-home .home-lyrics { min-height: 170px; }
+  .app-home .home-lyric-lines { justify-items: center; }
+  .app-home .home-lyric-line { text-align: center; }
+  .app-home .home-lyric-line.active { transform: none; }
+  .app-home .home-weather { justify-self: center; width: min(100%,390px); }
+  .app-home .home-recent { justify-self: center; width: min(100%,390px); }
+  .app-home .home-dock { bottom: 20px; }
+  .app-home:has(.player) .home-dock { bottom: 84px; }
+  .app-home .player { left: 0; }
+}
+@media (max-width: 620px) {
+  .app-home main { padding: 0 0 72px; }
+  .app-home .header-actions { gap: 0; padding: 4px; }
+  .app-home .sync-indicator { display: none; }
+  .app-home .account-button { padding: 0 8px; font-size: 0; }
+  .app-home .home-customize-button { font-size: 0; }
+  .app-home .home-customize-button svg { width: 16px; }
+  .app-home .home-dashboard { height: max(760px,100svh); min-height: max(760px,100svh); }
+  .app-home .home-welcome { top: 11%; }
+  .app-home .home-clock {
+    font-family: Impact,Haettenschweiler,'Arial Narrow Bold',sans-serif;
+    width: 100%;
+    white-space: nowrap;
+    font-size: clamp(76px,22vw,104px);
+    transform: scaleX(.82);
+  }
+  .app-home .home-widget-grid { top: 38%; width: calc(100% - 28px); }
+  .app-home .home-current-track { transform: scale(.8); }
+  .app-home .home-now-playing > .home-widget-empty { justify-items: center; margin-top: 6px; text-align: center; }
+  .app-home .home-lyrics { min-height: 148px; }
+  .app-home .home-lyric-line.active { font-size: clamp(28px,9vw,38px); }
+  .app-home .home-lyric-line:not(.active) { font-size: 14px; }
+  .app-home .home-dock { bottom: 16px; gap: 4px; padding: 5px 7px; }
+  .app-home:has(.player) .home-dock { bottom: 82px; }
+  .app-home .home-dock button { width: 31px; height: 31px; }
+  .app-home .home-widget { padding: 9px 11px; }
+  .app-home .home-now-playing { padding: 0; }
+  .app-home .home-weather,.app-home .home-recent { width: min(100%,340px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-home .home-visualizer *,
+  .app-home .home-feature-vinyl { animation: none !important; }
+}
